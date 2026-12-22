@@ -147,7 +147,7 @@ export async function ensureUserProfileInFirestore(
       return {
         role: (data.role as UserRole) || 'assistant',
         displayName: resolvedName,
-        schoolName: String(data.schoolName || 'Початкова школа'),
+        schoolName: String(data.schoolName || 'Заклад загальної середньої освіти'),
         studentIds,
       };
     }
@@ -163,7 +163,7 @@ export async function ensureUserProfileInFirestore(
         email: clip(email, 254),
         displayName: cleanName,
         role: 'admin',
-        schoolName: 'Заклад загальної середньої освіти (початкова школа)',
+        schoolName: 'Заклад загальної середньої освіти',
         studentIds: [],
         ...(hasLocalPrivacyAcceptance() ? { privacyAcceptedAt: serverTimestamp() } : {}),
         createdAt: serverTimestamp(),
@@ -172,7 +172,7 @@ export async function ensureUserProfileInFirestore(
       return {
         role: 'admin',
         displayName: hasRealName ? cleanName : '',
-        schoolName: 'Заклад загальної середньої освіти (початкова школа)',
+        schoolName: 'Заклад загальної середньої освіти',
         studentIds: [],
       };
     }
@@ -196,7 +196,7 @@ export async function ensureUserProfileInFirestore(
         email: clip(email, 254),
         displayName: cleanName,
         role: 'admin',
-        schoolName: 'Заклад загальної середньої освіти (початкова школа)',
+        schoolName: 'Заклад загальної середньої освіти',
         studentIds: [],
         ...(hasLocalPrivacyAcceptance() ? { privacyAcceptedAt: serverTimestamp() } : {}),
         createdAt: serverTimestamp(),
@@ -205,7 +205,7 @@ export async function ensureUserProfileInFirestore(
       return {
         role: 'admin',
         displayName: preferredName ? cleanName : '',
-        schoolName: 'Заклад загальної середньої освіти (початкова школа)',
+        schoolName: 'Заклад загальної середньої освіти',
         studentIds: [],
       };
     }
@@ -226,13 +226,15 @@ export async function loadFirestoreDataset(
   fallbackName: string
 ): Promise<AppDataset> {
   const dataset: AppDataset = { assistants: {}, students: {}, users: [] };
+  const isStaff = role === 'admin' || role === 'assistant';
 
-  // 0. Admin loads all managed users
-  if (role === 'admin') {
+  // 1. Run independent top-level queries (users, assistants, students) in parallel
+  const fetchUsers = async (): Promise<ManagedUser[]> => {
+    if (role !== 'admin') return [];
     const usersPath = 'users';
     try {
       const usersSnap = await getDocs(query(collection(db, usersPath), limit(200)));
-      dataset.users = usersSnap.docs.map((uDoc) => {
+      return usersSnap.docs.map((uDoc) => {
         const d = uDoc.data();
         const studentIds = Array.isArray(d.studentIds)
           ? d.studentIds.map(String)
@@ -253,10 +255,10 @@ export async function loadFirestoreDataset(
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, usersPath);
     }
-  }
+  };
 
-  // 1. Load assistants (only for admin and assistant; strictly skipped for parent)
-  if (role === 'admin' || role === 'assistant') {
+  const fetchAssistantDocs = async () => {
+    if (!isStaff) return [];
     const asstPath = 'assistants';
     try {
       const q =
@@ -264,11 +266,62 @@ export async function loadFirestoreDataset(
           ? query(collection(db, asstPath), limit(50))
           : query(collection(db, asstPath), where('ownerId', '==', uid), limit(5));
       const snap = await getDocs(q);
+      return snap.docs;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, asstPath);
+    }
+  };
 
-      for (const docSnap of snap.docs) {
+  const fetchStudentDocs = async () => {
+    const studentsPath = 'students';
+    try {
+      if (role === 'admin') {
+        const snap = await getDocs(query(collection(db, studentsPath), limit(100)));
+        return snap.docs;
+      }
+      if (role === 'assistant') {
+        const snap = await getDocs(
+          query(collection(db, studentsPath), where('assistantId', '==', uid), limit(20))
+        );
+        return snap.docs;
+      }
+      // Parent can be linked via parentUids (array) or legacy parentUid
+      const [byArraySnap, bySingleSnap] = await Promise.all([
+        getDocs(
+          query(collection(db, studentsPath), where('parentUids', 'array-contains', uid), limit(10))
+        ),
+        getDocs(query(collection(db, studentsPath), where('parentUid', '==', uid), limit(10))),
+      ]);
+      const seen = new Set<string>();
+      const deduped = [];
+      for (const d of [...byArraySnap.docs, ...bySingleSnap.docs]) {
+        if (!seen.has(d.id)) {
+          seen.add(d.id);
+          deduped.push(d);
+        }
+      }
+      return deduped;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, studentsPath);
+    }
+  };
+
+  const [users, assistantDocs, studentDocs] = await Promise.all([
+    fetchUsers(),
+    fetchAssistantDocs(),
+    fetchStudentDocs(),
+  ]);
+
+  dataset.users = users;
+  const usersByUid = new Map(users.map((u) => [u.uid, u]));
+
+  // 2. Fetch all assistant subcollections and all student subcollections concurrently
+  await Promise.all([
+    Promise.all(
+      assistantDocs.map(async (docSnap) => {
         const d = docSnap.data();
         const asstId = docSnap.id;
-        const matchedUser = dataset.users.find((u) => u.uid === asstId);
+        const matchedUser = usersByUid.get(asstId);
         const assistantInfo: AssistantInfo = {
           id: asstId,
           fullName: String(d.fullName || matchedUser?.fullName || fallbackName),
@@ -279,304 +332,295 @@ export async function loadFirestoreDataset(
           academicYear: String(d.academicYear || matchedUser?.academicYear || ''),
         };
 
-        const [planSnap, eduSnap] = await Promise.all([
-          getDocs(
-            query(
-              collection(db, `assistants/${asstId}/annualPlan`),
-              where('ownerId', '==', asstId),
-              limit(100)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, `assistants/${asstId}/selfEducation`),
-              where('ownerId', '==', asstId),
-              limit(100)
-            )
-          ),
-        ]);
+        try {
+          const [planSnap, eduSnap] = await Promise.all([
+            getDocs(
+              query(
+                collection(db, `assistants/${asstId}/annualPlan`),
+                where('ownerId', '==', asstId),
+                limit(100)
+              )
+            ),
+            getDocs(
+              query(
+                collection(db, `assistants/${asstId}/selfEducation`),
+                where('ownerId', '==', asstId),
+                limit(100)
+              )
+            ),
+          ]);
 
-        const annualPlan: AnnualPlanItem[] = planSnap.docs
-          .map((item) => {
+          const annualPlan: AnnualPlanItem[] = planSnap.docs
+            .map((item) => {
+              const data = item.data();
+              return {
+                id: item.id,
+                order: Number(data.order || 0),
+                content: String(data.content || ''),
+                deadline: String(data.deadline || ''),
+                completed: Boolean(data.completed),
+              };
+            })
+            .sort((a, b) => a.order - b.order);
+
+          const selfEducation: SelfEducationItem[] = eduSnap.docs.map((item) => {
             const data = item.data();
             return {
               id: item.id,
-              order: Number(data.order || 0),
-              content: String(data.content || ''),
-              deadline: String(data.deadline || ''),
-              completed: Boolean(data.completed),
+              category: data.category || 'courses',
+              title: String(data.title || ''),
+              date: String(data.date || ''),
+              details: String(data.details || ''),
             };
-          })
-          .sort((a, b) => a.order - b.order);
+          });
 
-        const selfEducation: SelfEducationItem[] = eduSnap.docs.map((item) => {
-          const data = item.data();
-          return {
-            id: item.id,
-            category: data.category || 'courses',
-            title: String(data.title || ''),
-            date: String(data.date || ''),
-            details: String(data.details || ''),
+          dataset.assistants[asstId] = {
+            assistant: assistantInfo,
+            annualPlan,
+            selfEducation,
           };
-        });
-
-        dataset.assistants[asstId] = {
-          assistant: assistantInfo,
-          annualPlan,
-          selfEducation,
-        };
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, asstPath);
-    }
-  }
-
-  // 2. Load students scoped by role
-  const studentsPath = 'students';
-  try {
-    let studentDocs = [];
-    if (role === 'admin') {
-      const snap = await getDocs(query(collection(db, studentsPath), limit(100)));
-      studentDocs = snap.docs;
-    } else if (role === 'assistant') {
-      const snap = await getDocs(
-        query(collection(db, studentsPath), where('assistantId', '==', uid), limit(20))
-      );
-      studentDocs = snap.docs;
-    } else {
-      // Parent can be linked via parentUids (array) or legacy parentUid
-      const [byArraySnap, bySingleSnap] = await Promise.all([
-        getDocs(
-          query(collection(db, studentsPath), where('parentUids', 'array-contains', uid), limit(10))
-        ),
-        getDocs(
-          query(collection(db, studentsPath), where('parentUid', '==', uid), limit(10))
-        ),
-      ]);
-      const seen = new Set<string>();
-      for (const d of [...byArraySnap.docs, ...bySingleSnap.docs]) {
-        if (!seen.has(d.id)) {
-          seen.add(d.id);
-          studentDocs.push(d);
+        } catch (error) {
+          handleFirestoreError(error, OperationType.LIST, `assistants/${asstId}`);
         }
-      }
-    }
-
-    for (const sDoc of studentDocs) {
-      const sd = sDoc.data();
-      const studentId = sDoc.id;
-      const profile: StudentProfile = {
-        id: studentId,
-        assistantId: String(sd.assistantId || ''),
-        parentUid: sd.parentUid ? String(sd.parentUid) : undefined,
-        parentUids: Array.isArray(sd.parentUids) ? sd.parentUids.map(String) : undefined,
-        parentEmail: sd.parentEmail ? String(sd.parentEmail) : undefined,
-        fullName: String(sd.fullName || ''),
-        birthDate: String(sd.birthDate || ''),
-        grade: String(sd.grade || ''),
-        classTeacher: String(sd.classTeacher || ''),
-        assistantName: String(sd.assistantName || ''),
-        ircConclusionNumber: String(sd.ircConclusionNumber || ''),
-        ircConclusionDate: String(sd.ircConclusionDate || ''),
-        difficultyCategory: String(sd.difficultyCategory || ''),
-        supportLevel: String(sd.supportLevel || ''),
-      };
-
-      const bundle = createEmptyStudentBundle(profile);
-
-      // Load parent-visible subcollections
-      const [corrSnap, schedSnap, attSnap, diarySnap, dynSnap, socSnap, pwSnap] =
-        await Promise.all([
-          getDocs(
-            query(
-              collection(db, `students/${studentId}/correctionalClasses`),
-              where('studentId', '==', studentId),
-              limit(50)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, `students/${studentId}/schedule`),
-              where('studentId', '==', studentId),
-              limit(10)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, `students/${studentId}/attendance`),
-              where('studentId', '==', studentId),
-              limit(250)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, `students/${studentId}/diary`),
-              where('studentId', '==', studentId),
-              limit(200)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, `students/${studentId}/dynamics`),
-              where('studentId', '==', studentId),
-              limit(4)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, `students/${studentId}/socialEmotional`),
-              where('studentId', '==', studentId),
-              limit(2)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, `students/${studentId}/parentWork`),
-              where('studentId', '==', studentId),
-              limit(100)
-            )
-          ),
-        ]);
-
-      bundle.correctionalClasses = corrSnap.docs.map((item) => {
-        const d = item.data();
-        return {
-          id: item.id,
-          title: String(d.title || ''),
-          specialistRole: String(d.specialistRole || ''),
-          specialistName: String(d.specialistName || ''),
-          schedule: String(d.schedule || ''),
-          location: String(d.location || ''),
+      })
+    ),
+    Promise.all(
+      studentDocs.map(async (sDoc) => {
+        const sd = sDoc.data();
+        const studentId = sDoc.id;
+        const profile: StudentProfile = {
+          id: studentId,
+          assistantId: String(sd.assistantId || ''),
+          parentUid: sd.parentUid ? String(sd.parentUid) : undefined,
+          parentUids: Array.isArray(sd.parentUids) ? sd.parentUids.map(String) : undefined,
+          parentEmail: sd.parentEmail ? String(sd.parentEmail) : undefined,
+          fullName: String(sd.fullName || ''),
+          birthDate: String(sd.birthDate || ''),
+          grade: String(sd.grade || ''),
+          classTeacher: String(sd.classTeacher || ''),
+          assistantName: String(sd.assistantName || ''),
+          ircConclusionNumber: String(sd.ircConclusionNumber || ''),
+          ircConclusionDate: String(sd.ircConclusionDate || ''),
+          difficultyCategory: String(sd.difficultyCategory || ''),
+          supportLevel: String(sd.supportLevel || ''),
         };
-      });
 
-      schedSnap.docs.forEach((item) => {
-        const d = item.data();
-        const dayKey = d.dayKey as DayKey;
-        if (dayKey && d.lessons) {
-          bundle.schedule[dayKey] = {
-            ...(d.lessons as Record<number, ScheduleLessonSlot>),
-          };
-        }
-      });
+        const bundle = createEmptyStudentBundle(profile);
 
-      attSnap.docs.forEach((item) => {
-        const d = item.data();
-        bundle.attendance[item.id] = {
-          date: String(d.date || item.id),
-          semester: d.semester === 2 ? 2 : 1,
-          status: d.status || 'present',
-          missedLessons: Number(d.missedLessons || 0),
-          note: String(d.note || ''),
-        };
-      });
+        try {
+          // Load all permitted subcollections in a single parallel batch
+          // (staff-only subcollections are strictly NEVER queried for parents)
+          const [
+            corrSnap,
+            schedSnap,
+            attSnap,
+            diarySnap,
+            dynSnap,
+            socSnap,
+            pwSnap,
+            teamSnap,
+            meetSnap,
+            notesSnap,
+          ] = await Promise.all([
+            getDocs(
+              query(
+                collection(db, `students/${studentId}/correctionalClasses`),
+                where('studentId', '==', studentId),
+                limit(50)
+              )
+            ),
+            getDocs(
+              query(
+                collection(db, `students/${studentId}/schedule`),
+                where('studentId', '==', studentId),
+                limit(10)
+              )
+            ),
+            getDocs(
+              query(
+                collection(db, `students/${studentId}/attendance`),
+                where('studentId', '==', studentId),
+                limit(250)
+              )
+            ),
+            getDocs(
+              query(
+                collection(db, `students/${studentId}/diary`),
+                where('studentId', '==', studentId),
+                limit(200)
+              )
+            ),
+            getDocs(
+              query(
+                collection(db, `students/${studentId}/dynamics`),
+                where('studentId', '==', studentId),
+                limit(4)
+              )
+            ),
+            getDocs(
+              query(
+                collection(db, `students/${studentId}/socialEmotional`),
+                where('studentId', '==', studentId),
+                limit(2)
+              )
+            ),
+            getDocs(
+              query(
+                collection(db, `students/${studentId}/parentWork`),
+                where('studentId', '==', studentId),
+                limit(100)
+              )
+            ),
+            isStaff
+              ? getDocs(
+                  query(
+                    collection(db, `students/${studentId}/supportTeam`),
+                    where('studentId', '==', studentId),
+                    limit(50)
+                  )
+                )
+              : Promise.resolve(null),
+            isStaff
+              ? getDocs(
+                  query(
+                    collection(db, `students/${studentId}/teamMeetings`),
+                    where('studentId', '==', studentId),
+                    limit(50)
+                  )
+                )
+              : Promise.resolve(null),
+            isStaff
+              ? getDocs(
+                  query(
+                    collection(db, `students/${studentId}/notes`),
+                    where('studentId', '==', studentId),
+                    limit(100)
+                  )
+                )
+              : Promise.resolve(null),
+          ]);
 
-      diarySnap.docs.forEach((item) => {
-        const d = item.data();
-        bundle.diary[item.id] = {
-          date: String(d.date || item.id),
-          lessons: d.lessons || {},
-          daySummary: String(d.daySummary || ''),
-        };
-      });
-
-      dynSnap.docs.forEach((item) => {
-        const d = item.data();
-        const sem: 1 | 2 = d.semester === 2 ? 2 : 1;
-        if (d.spheres) {
-          bundle.dynamics[sem] = {
-            ...bundle.dynamics[sem],
-            ...(d.spheres as Record<string, DynamicsSphereRow>),
-          };
-        }
-      });
-
-      if (socSnap.docs.length > 0) {
-        bundle.socialEmotional = (socSnap.docs[0].data().ratings as SocialEmotionalRatings) || {};
-      }
-
-      bundle.parentWork = pwSnap.docs
-        .map((item) => {
-          const d = item.data();
-          return {
-            id: item.id,
-            order: Number(d.order || 0),
-            date: String(d.date || ''),
-            activityType: String(d.activityType || ''),
-            topic: String(d.topic || ''),
-          };
-        })
-        .sort((a, b) => a.order - b.order);
-
-      // Load assistant/admin-only subcollections (strictly NEVER fetched by parents)
-      if (role === 'admin' || role === 'assistant') {
-        const [teamSnap, meetSnap, notesSnap] = await Promise.all([
-          getDocs(
-            query(
-              collection(db, `students/${studentId}/supportTeam`),
-              where('studentId', '==', studentId),
-              limit(50)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, `students/${studentId}/teamMeetings`),
-              where('studentId', '==', studentId),
-              limit(50)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, `students/${studentId}/notes`),
-              where('studentId', '==', studentId),
-              limit(100)
-            )
-          ),
-        ]);
-
-        bundle.supportTeam = teamSnap.docs
-          .map((item) => {
+          bundle.correctionalClasses = corrSnap.docs.map((item) => {
             const d = item.data();
             return {
               id: item.id,
-              order: Number(d.order || 0),
-              fullName: String(d.fullName || ''),
-              position: String(d.position || ''),
-            };
-          })
-          .sort((a, b) => a.order - b.order);
-
-        bundle.teamMeetings = meetSnap.docs
-          .map((item) => {
-            const d = item.data();
-            return {
-              id: item.id,
-              order: Number(d.order || 0),
-              content: String(d.content || ''),
-              dateLabel: String(d.dateLabel || ''),
-            };
-          })
-          .sort((a, b) => a.order - b.order);
-
-        bundle.notes = notesSnap.docs
-          .map((item) => {
-            const d = item.data();
-            return {
-              id: item.id,
-              date: String(d.date || ''),
               title: String(d.title || ''),
-              content: String(d.content || ''),
-              updatedAt: new Date().toISOString(),
+              specialistRole: String(d.specialistRole || ''),
+              specialistName: String(d.specialistName || ''),
+              schedule: String(d.schedule || ''),
+              location: String(d.location || ''),
             };
-          })
-          .sort((a, b) => b.date.localeCompare(a.date));
-      }
+          });
 
-      dataset.students[studentId] = bundle;
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, studentsPath);
-  }
+          schedSnap.docs.forEach((item) => {
+            const d = item.data();
+            const dayKey = d.dayKey as DayKey;
+            if (dayKey && d.lessons) {
+              bundle.schedule[dayKey] = {
+                ...(d.lessons as Record<number, ScheduleLessonSlot>),
+              };
+            }
+          });
+
+          attSnap.docs.forEach((item) => {
+            const d = item.data();
+            bundle.attendance[item.id] = {
+              date: String(d.date || item.id),
+              semester: d.semester === 2 ? 2 : 1,
+              status: d.status || 'present',
+              missedLessons: Number(d.missedLessons || 0),
+              note: String(d.note || ''),
+            };
+          });
+
+          diarySnap.docs.forEach((item) => {
+            const d = item.data();
+            bundle.diary[item.id] = {
+              date: String(d.date || item.id),
+              lessons: d.lessons || {},
+              daySummary: String(d.daySummary || ''),
+            };
+          });
+
+          dynSnap.docs.forEach((item) => {
+            const d = item.data();
+            const sem: 1 | 2 = d.semester === 2 ? 2 : 1;
+            if (d.spheres) {
+              bundle.dynamics[sem] = {
+                ...bundle.dynamics[sem],
+                ...(d.spheres as Record<string, DynamicsSphereRow>),
+              };
+            }
+          });
+
+          if (socSnap.docs.length > 0) {
+            bundle.socialEmotional =
+              (socSnap.docs[0].data().ratings as SocialEmotionalRatings) || {};
+          }
+
+          bundle.parentWork = pwSnap.docs
+            .map((item) => {
+              const d = item.data();
+              return {
+                id: item.id,
+                order: Number(d.order || 0),
+                date: String(d.date || ''),
+                activityType: String(d.activityType || ''),
+                topic: String(d.topic || ''),
+              };
+            })
+            .sort((a, b) => a.order - b.order);
+
+          if (teamSnap) {
+            bundle.supportTeam = teamSnap.docs
+              .map((item) => {
+                const d = item.data();
+                return {
+                  id: item.id,
+                  order: Number(d.order || 0),
+                  fullName: String(d.fullName || ''),
+                  position: String(d.position || ''),
+                };
+              })
+              .sort((a, b) => a.order - b.order);
+          }
+
+          if (meetSnap) {
+            bundle.teamMeetings = meetSnap.docs
+              .map((item) => {
+                const d = item.data();
+                return {
+                  id: item.id,
+                  order: Number(d.order || 0),
+                  content: String(d.content || ''),
+                  dateLabel: String(d.dateLabel || ''),
+                };
+              })
+              .sort((a, b) => a.order - b.order);
+          }
+
+          if (notesSnap) {
+            bundle.notes = notesSnap.docs
+              .map((item) => {
+                const d = item.data();
+                return {
+                  id: item.id,
+                  date: String(d.date || ''),
+                  title: String(d.title || ''),
+                  content: String(d.content || ''),
+                  updatedAt: new Date().toISOString(),
+                };
+              })
+              .sort((a, b) => b.date.localeCompare(a.date));
+          }
+
+          dataset.students[studentId] = bundle;
+        } catch (error) {
+          handleFirestoreError(error, OperationType.LIST, `students/${studentId}`);
+        }
+      })
+    ),
+  ]);
 
   return dataset;
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { ArrowLeft, KeyRound, LogIn } from 'lucide-react';
 import {
   formatFirebaseAuthError,
@@ -10,10 +10,15 @@ import {
   recordPrivacyAcceptanceFs,
 } from '../services/journalService';
 import type { AccentKey, FontKey, ScaleKey, ThemeMode } from '../data/theme';
-import { AboutProjectModal } from './AboutProjectModal';
-import { PrivacyPolicyModal } from './PrivacyPolicyModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ThemeAppearancePanel } from './ThemeAppearancePanel';
+
+const AboutProjectModal = lazy(() =>
+  import('./AboutProjectModal').then((m) => ({ default: m.AboutProjectModal }))
+);
+const PrivacyPolicyModal = lazy(() =>
+  import('./PrivacyPolicyModal').then((m) => ({ default: m.PrivacyPolicyModal }))
+);
 
 interface Props {
   themeMode: ThemeMode;
@@ -593,13 +598,15 @@ export const LoginScreen: React.FC<Props> = ({
         </div>
       </footer>
 
-      {showPrivacyModal && (
-        <PrivacyPolicyModal onClose={() => setShowPrivacyModal(false)} />
-      )}
+      <Suspense fallback={null}>
+        {showPrivacyModal && (
+          <PrivacyPolicyModal onClose={() => setShowPrivacyModal(false)} />
+        )}
 
-      {showAboutModal && (
-        <AboutProjectModal onClose={() => setShowAboutModal(false)} />
-      )}
+        {showAboutModal && (
+          <AboutProjectModal onClose={() => setShowAboutModal(false)} />
+        )}
+      </Suspense>
     </div>
   );
 };

@@ -27,10 +27,16 @@ function detectIOS(): boolean {
   return isClassicIOS || isIPadOS;
 }
 
+function detectAndroid(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /android/i.test(window.navigator.userAgent);
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState<boolean>(() => detectStandalone());
   const [isIOS] = useState<boolean>(() => detectIOS());
+  const [isAndroid] = useState<boolean>(() => detectAndroid());
 
   useEffect(() => {
     setIsInstalled(detectStandalone());
@@ -84,6 +90,7 @@ export function usePWAInstall() {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
     isIOS,
+    isAndroid,
     install,
   };
 }

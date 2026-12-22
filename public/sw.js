@@ -1,5 +1,5 @@
 /* Lightweight Service Worker for Щоденник підтримки (App Shell only) */
-const CACHE_NAME = 'shchodennyk-shell-v1';
+const CACHE_NAME = 'shchodennyk-shell-v2';
 
 const APP_SHELL_URLS = [
   './',
@@ -10,12 +10,12 @@ const APP_SHELL_URLS = [
 ];
 
 const BYPASS_HOSTS = [
+  'googleapis.com',
   'firestore.googleapis.com',
   'firebase.googleapis.com',
   'firebaseinstallations.googleapis.com',
   'identitytoolkit.googleapis.com',
   'securetoken.googleapis.com',
-  'www.googleapis.com',
   'apis.google.com',
   'firebaseio.com',
   'firebasestorage.googleapis.com',

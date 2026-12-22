@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   BookHeart,
@@ -55,8 +55,6 @@ import {
   saveTeamMeetingFs,
   updateManagedUserProfileFs,
 } from './services/journalService';
-import { exportStudentToCsv } from './utils/exportUtils';
-import { exportStudentToPdf } from './utils/pdfExportUtils';
 import type {
   AnnualPlanItem,
   AppDataset,
@@ -78,37 +76,111 @@ import type {
   TeamMeeting,
   UserRole,
 } from './types/journal';
+import type {
+  CreateUserPayload,
+  UpdateUserPayload,
+} from './components/sections/AdminOverviewSection';
 
 import { LoginScreen } from './components/LoginScreen';
-import { ObservationDiarySection } from './components/sections/ObservationDiarySection';
-import { AttendanceSection } from './components/sections/AttendanceSection';
-import { ScheduleSection } from './components/sections/ScheduleSection';
-import { DynamicsSection } from './components/sections/DynamicsSection';
-import { SocialEmotionalSection } from './components/sections/SocialEmotionalSection';
-import { StudentProfileSection } from './components/sections/StudentProfileSection';
-import {
-  AnnualPlanSection,
-  DutiesSection,
-  SelfEducationSection,
-} from './components/sections/AssistantSections';
-import {
-  CorrectionalClassesSection,
-  ParentWorkSection,
-  SupportTeamSection,
-  TeamMeetingsSection,
-} from './components/sections/StudentTablesSections';
-import { NotesSection } from './components/sections/NotesSection';
-import {
-  AdminOverviewSection,
-  type CreateUserPayload,
-  type UpdateUserPayload,
-} from './components/sections/AdminOverviewSection';
-import { PrintJournalView } from './components/PrintJournalView';
-import { AddStudentModal } from './components/AddStudentModal';
-import { AboutProjectModal } from './components/AboutProjectModal';
-import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ThemeAppearancePanel } from './components/ThemeAppearancePanel';
+
+// Lazy-loaded journal sections & modals (not loaded on the initial login screen)
+const ObservationDiarySection = lazy(() =>
+  import('./components/sections/ObservationDiarySection').then((m) => ({
+    default: m.ObservationDiarySection,
+  }))
+);
+const AttendanceSection = lazy(() =>
+  import('./components/sections/AttendanceSection').then((m) => ({
+    default: m.AttendanceSection,
+  }))
+);
+const ScheduleSection = lazy(() =>
+  import('./components/sections/ScheduleSection').then((m) => ({
+    default: m.ScheduleSection,
+  }))
+);
+const DynamicsSection = lazy(() =>
+  import('./components/sections/DynamicsSection').then((m) => ({
+    default: m.DynamicsSection,
+  }))
+);
+const SocialEmotionalSection = lazy(() =>
+  import('./components/sections/SocialEmotionalSection').then((m) => ({
+    default: m.SocialEmotionalSection,
+  }))
+);
+const StudentProfileSection = lazy(() =>
+  import('./components/sections/StudentProfileSection').then((m) => ({
+    default: m.StudentProfileSection,
+  }))
+);
+const AnnualPlanSection = lazy(() =>
+  import('./components/sections/AssistantSections').then((m) => ({
+    default: m.AnnualPlanSection,
+  }))
+);
+const DutiesSection = lazy(() =>
+  import('./components/sections/AssistantSections').then((m) => ({
+    default: m.DutiesSection,
+  }))
+);
+const SelfEducationSection = lazy(() =>
+  import('./components/sections/AssistantSections').then((m) => ({
+    default: m.SelfEducationSection,
+  }))
+);
+const CorrectionalClassesSection = lazy(() =>
+  import('./components/sections/StudentTablesSections').then((m) => ({
+    default: m.CorrectionalClassesSection,
+  }))
+);
+const ParentWorkSection = lazy(() =>
+  import('./components/sections/StudentTablesSections').then((m) => ({
+    default: m.ParentWorkSection,
+  }))
+);
+const SupportTeamSection = lazy(() =>
+  import('./components/sections/StudentTablesSections').then((m) => ({
+    default: m.SupportTeamSection,
+  }))
+);
+const TeamMeetingsSection = lazy(() =>
+  import('./components/sections/StudentTablesSections').then((m) => ({
+    default: m.TeamMeetingsSection,
+  }))
+);
+const NotesSection = lazy(() =>
+  import('./components/sections/NotesSection').then((m) => ({
+    default: m.NotesSection,
+  }))
+);
+const AdminOverviewSection = lazy(() =>
+  import('./components/sections/AdminOverviewSection').then((m) => ({
+    default: m.AdminOverviewSection,
+  }))
+);
+const PrintJournalView = lazy(() =>
+  import('./components/PrintJournalView').then((m) => ({
+    default: m.PrintJournalView,
+  }))
+);
+const AddStudentModal = lazy(() =>
+  import('./components/AddStudentModal').then((m) => ({
+    default: m.AddStudentModal,
+  }))
+);
+const AboutProjectModal = lazy(() =>
+  import('./components/AboutProjectModal').then((m) => ({
+    default: m.AboutProjectModal,
+  }))
+);
+const PrivacyPolicyModal = lazy(() =>
+  import('./components/PrivacyPolicyModal').then((m) => ({
+    default: m.PrivacyPolicyModal,
+  }))
+);
 import {
   ACCENT_STORAGE_KEY,
   applyThemeToDocument,
@@ -1337,6 +1409,12 @@ export default function App() {
     window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(fresh));
   };
 
+  const handleExportCsv = async () => {
+    if (!selectedStudent) return;
+    const { exportStudentToCsv } = await import('./utils/exportUtils');
+    exportStudentToCsv(selectedStudent, activeRole);
+  };
+
   const triggerPdfExport = async (targetStudent?: StudentJournalBundle | null) => {
     const studentToExport = targetStudent ?? selectedStudent;
     if (!studentToExport || pdfExporting) return;
@@ -1347,6 +1425,7 @@ export default function App() {
     try {
       const targetAssistantData =
         dataset.assistants[studentToExport.profile.assistantId] || currentAssistantData;
+      const { exportStudentToPdf } = await import('./utils/pdfExportUtils');
       const [fileName] = await Promise.all([
         exportStudentToPdf({
           student: studentToExport,
@@ -2021,7 +2100,7 @@ export default function App() {
                 <>
                   <button
                     type="button"
-                    onClick={() => exportStudentToCsv(selectedStudent, activeRole)}
+                    onClick={() => void handleExportCsv()}
                     className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-surface/60 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     title="Експорт резервної копії у CSV (Excel)"
                   >
@@ -2084,42 +2163,50 @@ export default function App() {
               </div>
             )}
 
-            {renderMainContent()}
+            <Suspense
+              fallback={
+                <div className="space-y-4 py-4">
+                  <div className="h-7 w-52 bg-slate-200/80 dark:bg-slate-800 rounded-lg animate-pulse" />
+                  <div className="h-44 bg-slate-200/60 dark:bg-slate-800/60 rounded-2xl animate-pulse" />
+                </div>
+              }
+            >
+              {renderMainContent()}
+            </Suspense>
           </main>
         </div>
       </div>
 
-      {/* Print-Only A4 Paper Journal Sheet */}
-      <PrintJournalView
-        student={selectedStudent}
-        assistantData={currentAssistantData}
-        role={activeRole}
-      />
-
-      {/* Add Student Modal */}
-      {showAddStudentModal && (
-        <AddStudentModal
-          assistantId={activeAssistantId}
-          assistantName={
-            currentAssistantData?.assistant.fullName ||
-            cloudDisplayName ||
-            firebaseUser?.displayName ||
-            'Асистент учителя'
-          }
-          onClose={() => setShowAddStudentModal(false)}
-          onCreate={handleCreateStudent}
+      {/* Print-Only A4 Paper Journal Sheet & Lazy Modals */}
+      <Suspense fallback={null}>
+        <PrintJournalView
+          student={selectedStudent}
+          assistantData={currentAssistantData}
+          role={activeRole}
         />
-      )}
 
-      {/* Privacy Policy Modal */}
-      {showPrivacyModal && (
-        <PrivacyPolicyModal onClose={() => setShowPrivacyModal(false)} />
-      )}
+        {showAddStudentModal && (
+          <AddStudentModal
+            assistantId={activeAssistantId}
+            assistantName={
+              currentAssistantData?.assistant.fullName ||
+              cloudDisplayName ||
+              firebaseUser?.displayName ||
+              'Асистент учителя'
+            }
+            onClose={() => setShowAddStudentModal(false)}
+            onCreate={handleCreateStudent}
+          />
+        )}
 
-      {/* About Project Modal */}
-      {showAboutModal && (
-        <AboutProjectModal onClose={() => setShowAboutModal(false)} />
-      )}
+        {showPrivacyModal && (
+          <PrivacyPolicyModal onClose={() => setShowPrivacyModal(false)} />
+        )}
+
+        {showAboutModal && (
+          <AboutProjectModal onClose={() => setShowAboutModal(false)} />
+        )}
+      </Suspense>
 
       {/* Subtle PDF Export Feedback Toast */}
       {pdfNotice && (

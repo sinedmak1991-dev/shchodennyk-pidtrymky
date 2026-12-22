@@ -92,28 +92,11 @@ export const AboutProjectModal: React.FC<Props> = ({ onClose }) => {
 
         {/* Scrollable Body */}
         <div className="px-5 sm:px-6 py-4 overflow-y-auto space-y-3.5 text-xs sm:text-[13px] leading-relaxed">
-          {/* Author of Digital Version */}
-          <section className="rounded-xl border border-[var(--accent)]/25 bg-accent-soft/40 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-accent-text">
-              <Laptop className="w-4 h-4 shrink-0" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider">
-                Автор електронної версії (вебдодатку)
-              </h3>
-            </div>
-            <p className="text-slate-700 dark:text-slate-200">
-              <span className="font-semibold text-slate-900 dark:text-white">
-                Денис Маковський
-              </span>{' '}
-              — директор КЗЗСО «Гімназія № 30 Хмельницької міської ради», доктор філософії в галузі
-              освіти.
-            </p>
-          </section>
-
-          {/* Compilers of Paper Journal */}
+          {/* 1. Compilers of Paper Journal */}
           <section className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-surface-subtle/60 p-4 space-y-2.5">
-            <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100">
-              <BookOpen className="w-4 h-4 text-accent-text shrink-0" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+              <BookOpen className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider">
                 Укладачі паперового журналу
               </h3>
             </div>
@@ -122,7 +105,7 @@ export const AboutProjectModal: React.FC<Props> = ({ onClose }) => {
                 <li key={author.name} className="flex items-start gap-2.5">
                   <span
                     aria-hidden="true"
-                    className="mt-[7px] w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
+                    className="mt-[7px] w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0"
                   />
                   <span>
                     <span className="font-semibold text-slate-900 dark:text-slate-100">
@@ -135,11 +118,11 @@ export const AboutProjectModal: React.FC<Props> = ({ onClose }) => {
             </ul>
           </section>
 
-          {/* Reviewers */}
+          {/* 2. Reviewers */}
           <section className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-surface-subtle/60 p-4 space-y-2.5">
-            <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100">
-              <Award className="w-4 h-4 text-accent-text shrink-0" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+              <Award className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider">
                 Рецензенти
               </h3>
             </div>
@@ -148,7 +131,7 @@ export const AboutProjectModal: React.FC<Props> = ({ onClose }) => {
                 <li key={reviewer.name} className="flex items-start gap-2.5">
                   <span
                     aria-hidden="true"
-                    className="mt-[7px] w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
+                    className="mt-[7px] w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0"
                   />
                   <span>
                     <span className="font-semibold text-slate-900 dark:text-slate-100">
@@ -158,6 +141,31 @@ export const AboutProjectModal: React.FC<Props> = ({ onClose }) => {
                   </span>
                 </li>
               ))}
+            </ul>
+          </section>
+
+          {/* 3. Author of Digital Version */}
+          <section className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-surface-subtle/60 p-4 space-y-2.5">
+            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+              <Laptop className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider">
+                Автор електронної версії (вебдодатку)
+              </h3>
+            </div>
+            <ul className="space-y-2 text-slate-600 dark:text-slate-300">
+              <li className="flex items-start gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="mt-[7px] w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0"
+                />
+                <span>
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    Денис Маковський
+                  </span>
+                  , директор КЗЗСО «Гімназія № 30 Хмельницької міської ради», доктор філософії в
+                  галузі освіти.
+                </span>
+              </li>
             </ul>
           </section>
         </div>
