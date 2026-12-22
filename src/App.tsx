@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Download,
+  Info,
   Loader2,
   LogIn,
   LogOut,
@@ -104,7 +105,9 @@ import {
 } from './components/sections/AdminOverviewSection';
 import { PrintJournalView } from './components/PrintJournalView';
 import { AddStudentModal } from './components/AddStudentModal';
+import { AboutProjectModal } from './components/AboutProjectModal';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { ThemeAppearancePanel } from './components/ThemeAppearancePanel';
 import {
   ACCENT_STORAGE_KEY,
@@ -355,6 +358,7 @@ export default function App() {
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const [showAddStudentModal, setShowAddStudentModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [showAboutModal, setShowAboutModal] = useState(false);
 
   useEffect(() => {
     try {
@@ -1311,6 +1315,7 @@ export default function App() {
     setMobileMenuOpen(false);
     setShowAddStudentModal(false);
     setShowPrivacyModal(false);
+    setShowAboutModal(false);
 
     // Очищаємо чутливі дані та локальний кеш при виході, залишаючи лише налаштування оформлення
     try {
@@ -1833,8 +1838,20 @@ export default function App() {
           ))}
       </nav>
 
-      {/* Sidebar Footer: Email/Password Login / Sign Out Switch */}
-      <div className="p-3.5 border-t border-slate-200/80 dark:border-slate-800 shrink-0 space-y-2.5">
+      {/* Sidebar Footer: PWA Install, About Project & Email/Password Login / Sign Out Switch */}
+      <div className="p-3.5 border-t border-slate-200/80 dark:border-slate-800 shrink-0 space-y-2">
+        <PWAInstallButton variant="sidebar" />
+        <button
+          type="button"
+          onClick={() => {
+            setMobileMenuOpen(false);
+            setShowAboutModal(true);
+          }}
+          className="w-full min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+        >
+          <Info className="w-3.5 h-3.5 shrink-0" />
+          Про проєкт
+        </button>
         {effectiveMode === 'firebase' && firebaseUser ? (
           <button
             type="button"
@@ -2097,6 +2114,11 @@ export default function App() {
       {/* Privacy Policy Modal */}
       {showPrivacyModal && (
         <PrivacyPolicyModal onClose={() => setShowPrivacyModal(false)} />
+      )}
+
+      {/* About Project Modal */}
+      {showAboutModal && (
+        <AboutProjectModal onClose={() => setShowAboutModal(false)} />
       )}
 
       {/* Subtle PDF Export Feedback Toast */}

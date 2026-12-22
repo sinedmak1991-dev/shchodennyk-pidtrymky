@@ -10,7 +10,9 @@ import {
   recordPrivacyAcceptanceFs,
 } from '../services/journalService';
 import type { AccentKey, FontKey, ScaleKey, ThemeMode } from '../data/theme';
+import { AboutProjectModal } from './AboutProjectModal';
 import { PrivacyPolicyModal } from './PrivacyPolicyModal';
+import { PWAInstallButton } from './PWAInstallButton';
 import { ThemeAppearancePanel } from './ThemeAppearancePanel';
 
 interface Props {
@@ -305,6 +307,7 @@ export const LoginScreen: React.FC<Props> = ({
     }
   });
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [showAboutModal, setShowAboutModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -544,8 +547,9 @@ export const LoginScreen: React.FC<Props> = ({
                 </form>
               )}
 
-              {/* Card Footer (Demo action shown only in preview/local environment) */}
+              {/* Card Footer (PWA install & Preview-only demo action) */}
               <div className="pt-4 border-t border-white/20 space-y-3">
+                <PWAInstallButton variant="glass" />
                 {onEnterDemo && (
                   <button
                     type="button"
@@ -571,10 +575,14 @@ export const LoginScreen: React.FC<Props> = ({
 
       {/* Quiet Bottom Footer with Thin Hairline Divider */}
       <footer className="relative z-10 w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-14 pb-6">
-        <div className="pt-4 border-t border-white/15 flex items-center justify-center sm:justify-between gap-4">
-          <span className="hidden sm:inline text-xs text-white/65">
-            Робочий електронний журнал асистента вчителя
-          </span>
+        <div className="pt-4 border-t border-white/15 flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-2">
+          <button
+            type="button"
+            onClick={() => setShowAboutModal(true)}
+            className="text-xs text-white/75 hover:text-white hover:underline underline-offset-2 transition-colors cursor-pointer"
+          >
+            Щоденник підтримки · Про проєкт
+          </button>
           <button
             type="button"
             onClick={() => setShowPrivacyModal(true)}
@@ -587,6 +595,10 @@ export const LoginScreen: React.FC<Props> = ({
 
       {showPrivacyModal && (
         <PrivacyPolicyModal onClose={() => setShowPrivacyModal(false)} />
+      )}
+
+      {showAboutModal && (
+        <AboutProjectModal onClose={() => setShowAboutModal(false)} />
       )}
     </div>
   );

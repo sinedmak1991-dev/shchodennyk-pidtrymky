@@ -138,4 +138,10 @@ export function applyThemeToDocument(
   root.dataset.scale = String(scale);
   root.style.fontSize = `${(16 * scale) / 100}px`;
   root.classList.toggle('dark', mode === 'dark');
+
+  const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (themeColorMeta) {
+    const accentSwatch = ACCENT_OPTIONS.find((opt) => opt.key === accent)?.swatch || '#4F46E5';
+    themeColorMeta.content = mode === 'dark' ? '#0f172a' : accentSwatch;
+  }
 }
