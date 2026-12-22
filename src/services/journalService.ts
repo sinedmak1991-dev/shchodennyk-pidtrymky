@@ -223,7 +223,8 @@ export async function loadFirestoreDataset(
   uid: string,
   role: UserRole,
   fallbackEmail: string,
-  fallbackName: string
+  fallbackName: string,
+  assignedStudentIds: string[] = []
 ): Promise<AppDataset> {
   const dataset: AppDataset = { assistants: {}, students: {}, users: [] };
   const isStaff = role === 'admin' || role === 'assistant';
@@ -285,16 +286,46 @@ export async function loadFirestoreDataset(
         );
         return snap.docs;
       }
-      // Parent can be linked via parentUids (array) or legacy parentUid
-      const [byArraySnap, bySingleSnap] = await Promise.all([
+
+      // Parent role: prefer direct getDoc by assigned studentIds from /users/{uid} (avoids collection list)
+      const uniqueAssignedIds = Array.from(
+        new Set(assignedStudentIds.map((id) => id.trim()).filter(Boolean))
+      ).slice(0, 20);
+
+      if (uniqueAssignedIds.length > 0) {
+        const directResults = await Promise.allSettled(
+          uniqueAssignedIds.map((studentId) => getDoc(doc(db, studentsPath, studentId)))
+        );
+        const directDocs = [];
+        for (const res of directResults) {
+          if (res.status === 'fulfilled' && res.value.exists()) {
+            directDocs.push(res.value);
+          }
+        }
+        if (directDocs.length > 0) {
+          return directDocs;
+        }
+      }
+
+      // Fallback when parent profile has no studentIds yet: strictly filtered queries by parentUids / parentUid
+      const [byArrayRes, bySingleRes] = await Promise.allSettled([
         getDocs(
           query(collection(db, studentsPath), where('parentUids', 'array-contains', uid), limit(10))
         ),
         getDocs(query(collection(db, studentsPath), where('parentUid', '==', uid), limit(10))),
       ]);
+
+      const combined = [];
+      if (byArrayRes.status === 'fulfilled') combined.push(...byArrayRes.value.docs);
+      if (bySingleRes.status === 'fulfilled') combined.push(...bySingleRes.value.docs);
+
+      if (byArrayRes.status === 'rejected' && bySingleRes.status === 'rejected') {
+        throw byArrayRes.reason;
+      }
+
       const seen = new Set<string>();
       const deduped = [];
-      for (const d of [...byArraySnap.docs, ...bySingleSnap.docs]) {
+      for (const d of combined) {
         if (!seen.has(d.id)) {
           seen.add(d.id);
           deduped.push(d);

@@ -295,6 +295,7 @@ export default function App() {
   const [demoRole, setDemoRole] = useState<UserRole>('assistant');
   const [cloudRole, setCloudRole] = useState<UserRole>('assistant');
   const [cloudDisplayName, setCloudDisplayName] = useState<string>('');
+  const [cloudStudentIds, setCloudStudentIds] = useState<string[]>([]);
   const activeRole: UserRole = effectiveMode === 'firebase' ? cloudRole : demoRole;
 
   // Data state
@@ -340,11 +341,13 @@ export default function App() {
           if (authSessionRef.current !== sessionId) return;
           setCloudRole(profile.role);
           setCloudDisplayName(profile.displayName);
+          setCloudStudentIds(profile.studentIds);
           const loaded = await loadFirestoreDataset(
             user.uid,
             profile.role,
             user.email || '',
-            profile.displayName || ROLE_LABELS[profile.role]
+            profile.displayName || ROLE_LABELS[profile.role],
+            profile.studentIds
           );
           if (authSessionRef.current !== sessionId) return;
           setCloudDataset(loaded);
@@ -364,6 +367,7 @@ export default function App() {
         setCloudLoading(false);
         setCloudDisplayName('');
         setCloudRole('assistant');
+        setCloudStudentIds([]);
         setCloudDataset({ assistants: {}, students: {}, users: [] });
       }
     });
@@ -399,9 +403,20 @@ export default function App() {
     const uid = firebaseUser?.uid;
     if (!uid) return [];
     return all.filter(
-      (s) => s.profile.parentUid === uid || (s.profile.parentUids || []).includes(uid)
+      (s) =>
+        s.profile.parentUid === uid ||
+        (s.profile.parentUids || []).includes(uid) ||
+        cloudStudentIds.includes(s.profile.id)
     );
-  }, [dataset.students, dataset.users, activeRole, activeAssistantId, effectiveMode, firebaseUser]);
+  }, [
+    dataset.students,
+    dataset.users,
+    activeRole,
+    activeAssistantId,
+    effectiveMode,
+    firebaseUser,
+    cloudStudentIds,
+  ]);
 
   const [selectedStudentId, setSelectedStudentId] = useState<string>('stu-1');
   const [activeSection, setActiveSection] = useState<SectionId>('diary');
@@ -1382,6 +1397,7 @@ export default function App() {
     setCloudError(null);
     setCloudDisplayName('');
     setCloudRole('assistant');
+    setCloudStudentIds([]);
     setCloudDataset({ assistants: {}, students: {}, users: [] });
     setPdfNotice(null);
     setSelectedStudentId('');

@@ -101,8 +101,18 @@ service cloud.firestore {
       );
     }
 
+    function isParentLinkedInProfile(studentId) {
+      return isParent() && (
+        ('studentIds' in userDoc() && userDoc().studentIds is list && studentId in userDoc().studentIds) ||
+        ('assignedStudentId' in userDoc() && userDoc().assignedStudentId is string && userDoc().assignedStudentId == studentId)
+      );
+    }
+
     function isStudentParent(studentId) {
-      return isParent() && studentExists(studentId) && isLinkedParentOnData(studentDoc(studentId));
+      return isParent() && studentExists(studentId) && (
+        isLinkedParentOnData(studentDoc(studentId)) ||
+        isParentLinkedInProfile(studentId)
+      );
     }
 
     function canReadParentVisibleStudentData(studentId) {
@@ -511,12 +521,18 @@ service cloud.firestore {
       allow get: if isValidId(studentId) && isSignedIn() && (
         (resource == null ? isAdmin() : isAdminForData(existing())) ||
         (resource != null && isAssistant() && existing().assistantId == request.auth.uid) ||
-        (resource != null && isParent() && isLinkedParentOnData(existing()))
+        (resource != null && isParent() && (
+          isLinkedParentOnData(existing()) ||
+          isParentLinkedInProfile(studentId)
+        ))
       );
       allow list: if isSignedIn() && (
         isAdminForData(existing()) ||
         (isAssistant() && existing().assistantId == request.auth.uid) ||
-        (isParent() && isLinkedParentOnData(existing()))
+        (isParent() && (
+          existing().parentUid == request.auth.uid ||
+          request.auth.uid in existing().parentUids
+        ))
       );
       // Parents are strictly forbidden from creating, updating, or deleting student cards
       allow create: if isValidId(studentId) && isSignedIn() &&
