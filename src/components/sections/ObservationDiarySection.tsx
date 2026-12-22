@@ -1,13 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Calendar,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Plus,
   RefreshCw,
   Save,
+  Trash2,
 } from 'lucide-react';
 import {
   createEmptyLessonObservation,
@@ -19,6 +23,7 @@ import type {
   DiaryDayRecord,
   LessonObservation,
   MaterialMastery,
+  ScheduleLessonSlot,
   WeeklySchedule,
 } from '../../types/journal';
 
@@ -28,6 +33,8 @@ interface Props {
   diaryRecords: Record<string, DiaryDayRecord>;
   readOnly: boolean;
   onSaveDay: (record: DiaryDayRecord) => Promise<void> | void;
+  onOpenSchedule?: () => void;
+  onSelectedDateChange?: (date: string) => void;
 }
 
 type SemanticTone = 'positive' | 'caution' | 'alert' | 'accent';
@@ -121,68 +128,26 @@ function formatUkrainianShortDate(dateStr: string): string {
   return `${day} ${monthLabel} ${year}`;
 }
 
-function getLessonCountForDay(
-  existing: DiaryDayRecord | undefined,
-  daySlots: Record<number, { subject: string }> | undefined
-): number {
-  const existingMax = existing?.lessons
-    ? Object.keys(existing.lessons)
-        .map(Number)
-        .filter((n) => !Number.isNaN(n) && n >= 1 && n <= 12)
-        .reduce((acc, n) => Math.max(acc, n), 0)
-    : 0;
-  const scheduleMax = daySlots
-    ? Object.entries(daySlots)
-        .filter(([, slot]) => slot && slot.subject && slot.subject.trim())
-        .map(([k]) => Number(k))
-        .filter((n) => !Number.isNaN(n) && n >= 1 && n <= 12)
-        .reduce((acc, n) => Math.max(acc, n), 0)
-    : 0;
-  return Math.min(12, Math.max(6, existingMax, scheduleMax));
+const MAX_LESSONS_PER_DAY = 12;
+
+function isScheduleSlotPopulated(slot?: ScheduleLessonSlot): boolean {
+  if (!slot) return false;
+  return Boolean(
+    slot.subject.trim() ||
+      slot.teacher.trim() ||
+      (slot.adaptationType && slot.adaptationType !== 'none')
+  );
 }
 
-function buildDayDraft(
-  date: string,
-  existing: DiaryDayRecord | undefined,
-  schedule: WeeklySchedule
-): DiaryDayRecord {
-  const dayKey = getDayKeyFromDate(date);
-  const daySlots = dayKey ? schedule[dayKey] : undefined;
-  const lessonCount = getLessonCountForDay(existing, daySlots);
-  const lessons: Record<number, LessonObservation> = {};
-
-  for (let num = 1; num <= lessonCount; num++) {
-    const prev = existing?.lessons?.[num];
-    const schedSlot = daySlots?.[num];
-    if (prev) {
-      lessons[num] = {
-        ...prev,
-        subject: prev.subject || schedSlot?.subject || '',
-      };
-    } else {
-      lessons[num] = createEmptyLessonObservation(
-        num,
-        schedSlot?.subject || '',
-        schedSlot?.adaptationType || 'none'
-      );
-    }
-  }
-
-  return {
-    date,
-    lessons,
-    daySummary: existing?.daySummary || '',
-    updatedAt: existing?.updatedAt,
-  };
-}
-
-function shiftDate(dateStr: string, days: number): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(y, m - 1, d + days);
-  const yy = dt.getFullYear();
-  const mm = String(dt.getMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getDate()).padStart(2, '0');
-  return `${yy}-${mm}-${dd}`;
+function getScheduledLessonNumbers(
+  daySlots: Record<number, ScheduleLessonSlot> | undefined
+): number[] {
+  if (!daySlots) return [];
+  return Object.entries(daySlots)
+    .filter(([, slot]) => isScheduleSlotPopulated(slot))
+    .map(([k]) => Number(k))
+    .filter((n) => !Number.isNaN(n) && n >= 1 && n <= MAX_LESSONS_PER_DAY)
+    .sort((a, b) => a - b);
 }
 
 function countFilledIndicators(l: LessonObservation): number {
@@ -197,12 +162,103 @@ function countFilledIndicators(l: LessonObservation): number {
   );
 }
 
+function hasLessonObservations(l: LessonObservation | undefined): boolean {
+  if (!l) return false;
+  return Boolean(
+    countFilledIndicators(l) > 0 ||
+      l.topic.trim().length > 0 ||
+      l.comment.trim().length > 0
+  );
+}
+
+function hasLessonContent(l: LessonObservation | undefined): boolean {
+  if (!l) return false;
+  return Boolean(hasLessonObservations(l) || l.subject.trim().length > 0);
+}
+
+function buildDayDraft(
+  date: string,
+  existing: DiaryDayRecord | undefined,
+  schedule: WeeklySchedule
+): DiaryDayRecord {
+  const dayKey = getDayKeyFromDate(date);
+  const daySlots = dayKey ? schedule[dayKey] : undefined;
+  const scheduledNums = getScheduledLessonNumbers(daySlots);
+  const scheduledSet = new Set(scheduledNums);
+  const lessons: Record<number, LessonObservation> = {};
+
+  // 1. Include all lessons defined in the schedule for this weekday
+  for (const num of scheduledNums) {
+    const prev = existing?.lessons?.[num];
+    const schedSlot = daySlots?.[num];
+    if (prev) {
+      lessons[num] = {
+        ...prev,
+        lessonNumber: num,
+        subject: prev.subject || schedSlot?.subject || '',
+      };
+    } else {
+      lessons[num] = createEmptyLessonObservation(
+        num,
+        schedSlot?.subject || '',
+        schedSlot?.adaptationType || 'none'
+      );
+    }
+  }
+
+  // 2. For saved days, preserve any unscheduled lessons that already have filled data
+  // (hides legacy empty ghost slots like "Урок №2–6 · Предмет не вказано · Не заповнено")
+  if (existing?.lessons) {
+    for (const [key, prev] of Object.entries(existing.lessons)) {
+      const num = Number(key);
+      if (Number.isNaN(num) || num < 1 || num > MAX_LESSONS_PER_DAY) continue;
+      if (scheduledSet.has(num)) continue;
+      if (hasLessonContent(prev)) {
+        lessons[num] = {
+          ...prev,
+          lessonNumber: num,
+        };
+      }
+    }
+  }
+
+  return {
+    date,
+    lessons,
+    daySummary: existing?.daySummary || '',
+    updatedAt: existing?.updatedAt,
+  };
+}
+
+function buildInitialExpandedMap(record: DiaryDayRecord): Record<number, boolean> {
+  const nums = Object.keys(record.lessons)
+    .map(Number)
+    .filter((n) => !Number.isNaN(n) && n >= 1 && n <= MAX_LESSONS_PER_DAY)
+    .sort((a, b) => a - b);
+  const map: Record<number, boolean> = {};
+  nums.forEach((num, idx) => {
+    map[num] = idx === 0;
+  });
+  return map;
+}
+
+function shiftDate(dateStr: string, days: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
 export const ObservationDiarySection: React.FC<Props> = ({
   studentName,
   schedule,
   diaryRecords,
   readOnly,
   onSaveDay,
+  onOpenSchedule,
+  onSelectedDateChange,
 }) => {
   const availableDates = useMemo(
     () => Object.keys(diaryRecords).sort((a, b) => b.localeCompare(a)),
@@ -215,23 +271,24 @@ export const ObservationDiarySection: React.FC<Props> = ({
   const [draft, setDraft] = useState<DiaryDayRecord>(() =>
     buildDayDraft(selectedDate, diaryRecords[selectedDate], schedule)
   );
-  const [expandedLessons, setExpandedLessons] = useState<Record<number, boolean>>({
-    1: true,
-    2: false,
-    3: false,
-    4: false,
-    5: false,
-    6: false,
-  });
+  const [expandedLessons, setExpandedLessons] = useState<Record<number, boolean>>(() =>
+    buildInitialExpandedMap(buildDayDraft(selectedDate, diaryRecords[selectedDate], schedule))
+  );
   const [isDirty, setIsDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    setDraft(buildDayDraft(selectedDate, diaryRecords[selectedDate], schedule));
+    const nextDraft = buildDayDraft(selectedDate, diaryRecords[selectedDate], schedule);
+    setDraft(nextDraft);
+    setExpandedLessons(buildInitialExpandedMap(nextDraft));
     setIsDirty(false);
     setSavedNotice(null);
   }, [selectedDate, diaryRecords, schedule]);
+
+  useEffect(() => {
+    onSelectedDateChange?.(selectedDate);
+  }, [selectedDate, onSelectedDateChange]);
 
   const dayKey = getDayKeyFromDate(selectedDate);
   const weekdayLabel = dayKey
@@ -240,11 +297,16 @@ export const ObservationDiarySection: React.FC<Props> = ({
 
   const hasSavedEntry = Boolean(diaryRecords[selectedDate]);
 
+  const scheduledNumSet = useMemo(() => {
+    const daySlots = dayKey ? schedule[dayKey] : undefined;
+    return new Set(getScheduledLessonNumbers(daySlots));
+  }, [dayKey, schedule]);
+
   const lessonNumbers = useMemo(
     () =>
       Object.keys(draft.lessons)
         .map(Number)
-        .filter((n) => !Number.isNaN(n) && n >= 1 && n <= 12)
+        .filter((n) => !Number.isNaN(n) && n >= 1 && n <= MAX_LESSONS_PER_DAY)
         .sort((a, b) => a - b),
     [draft.lessons]
   );
@@ -295,57 +357,137 @@ export const ObservationDiarySection: React.FC<Props> = ({
 
   const syncFromSchedule = () => {
     if (readOnly || !dayKey) return;
-    const slots = schedule[dayKey];
-    if (!slots) return;
-    setDraft((prev) => {
-      const updated = { ...prev.lessons };
-      const maxNum = Math.min(
-        12,
-        Math.max(
-          6,
-          ...Object.keys(updated).map(Number).filter((n) => !Number.isNaN(n)),
-          ...Object.keys(slots).map(Number).filter((n) => !Number.isNaN(n))
-        )
-      );
-      for (let num = 1; num <= maxNum; num++) {
-        const slot = slots[num];
-        if (slot?.subject) {
-          const base =
-            updated[num] ||
-            createEmptyLessonObservation(num, slot.subject, slot.adaptationType || 'none');
-          const nextTask = [...base.taskContent];
-          if (
-            (slot.adaptationType === 'adaptation' || slot.adaptationType === 'both') &&
-            !nextTask.includes('adapted')
-          ) {
-            nextTask.push('adapted');
+    const slots = schedule[dayKey] || {};
+    const scheduledNums = getScheduledLessonNumbers(slots);
+    const scheduledSet = new Set(scheduledNums);
+    const nextLessons: Record<number, LessonObservation> = {};
+
+    // 1. Add/update every lesson present in the current schedule for this day
+    for (const num of scheduledNums) {
+      const slot = slots[num];
+      const base =
+        draft.lessons[num] ||
+        createEmptyLessonObservation(num, slot?.subject || '', slot?.adaptationType || 'none');
+      const nextTask = [...base.taskContent];
+      if (
+        (slot?.adaptationType === 'adaptation' || slot?.adaptationType === 'both') &&
+        !nextTask.includes('adapted')
+      ) {
+        nextTask.push('adapted');
+      }
+      if (
+        (slot?.adaptationType === 'modification' || slot?.adaptationType === 'both') &&
+        !nextTask.includes('modified')
+      ) {
+        nextTask.push('modified');
+      }
+      nextLessons[num] = {
+        ...base,
+        lessonNumber: num,
+        subject: slot?.subject?.trim() || base.subject,
+        taskContent: nextTask,
+      };
+    }
+
+    // 2. Preserve any unscheduled lesson ONLY if it already has saved notes/indicators;
+    // drop empty cards ("Предмет не вказано") that are not in the schedule
+    for (const [key, lesson] of Object.entries(draft.lessons)) {
+      const num = Number(key);
+      if (Number.isNaN(num) || num < 1 || num > MAX_LESSONS_PER_DAY) continue;
+      if (scheduledSet.has(num)) continue;
+      if (hasLessonObservations(lesson)) {
+        nextLessons[num] = {
+          ...lesson,
+          lessonNumber: num,
+        };
+      }
+    }
+
+    const nextNums = Object.keys(nextLessons)
+      .map(Number)
+      .filter((n) => !Number.isNaN(n))
+      .sort((a, b) => a - b);
+
+    setDraft((prev) => ({ ...prev, lessons: nextLessons }));
+    setExpandedLessons((prev) => {
+      const next: Record<number, boolean> = {};
+      const hasAnyOpen = nextNums.some((n) => prev[n]);
+      nextNums.forEach((n, idx) => {
+        next[n] = hasAnyOpen ? Boolean(prev[n]) : idx === 0;
+      });
+      return next;
+    });
+
+    setIsDirty(true);
+    setSavedNotice(null);
+  };
+
+  const handleAddExtraLesson = () => {
+    if (readOnly || lessonNumbers.length >= MAX_LESSONS_PER_DAY) return;
+    let nextNum = 1;
+    if (lessonNumbers.length > 0) {
+      const maxExisting = lessonNumbers[lessonNumbers.length - 1];
+      if (maxExisting < MAX_LESSONS_PER_DAY) {
+        nextNum = maxExisting + 1;
+      } else {
+        for (let candidate = 1; candidate <= MAX_LESSONS_PER_DAY; candidate++) {
+          if (!draft.lessons[candidate]) {
+            nextNum = candidate;
+            break;
           }
-          if (
-            (slot.adaptationType === 'modification' || slot.adaptationType === 'both') &&
-            !nextTask.includes('modified')
-          ) {
-            nextTask.push('modified');
-          }
-          updated[num] = {
-            ...base,
-            subject: slot.subject,
-            taskContent: nextTask,
-          };
         }
       }
-      return { ...prev, lessons: updated };
+    }
+
+    setDraft((prev) => ({
+      ...prev,
+      lessons: {
+        ...prev.lessons,
+        [nextNum]: createEmptyLessonObservation(nextNum, '', 'none'),
+      },
+    }));
+    setExpandedLessons((prev) => ({ ...prev, [nextNum]: true }));
+    setIsDirty(true);
+    setSavedNotice(null);
+  };
+
+  const handleRemoveUnscheduledLesson = (num: number) => {
+    if (readOnly || scheduledNumSet.has(num)) return;
+    setDraft((prev) => {
+      const nextLessons = { ...prev.lessons };
+      delete nextLessons[num];
+      return { ...prev, lessons: nextLessons };
+    });
+    setExpandedLessons((prev) => {
+      const next = { ...prev };
+      delete next[num];
+      return next;
     });
     setIsDirty(true);
+    setSavedNotice(null);
   };
 
   const handleSave = async () => {
     if (readOnly || saving) return;
     setSaving(true);
     try {
-      await onSaveDay({
+      // Strip completely empty unscheduled slots before persisting
+      const cleanedLessons: Record<number, LessonObservation> = {};
+      for (const [key, lesson] of Object.entries(draft.lessons)) {
+        const num = Number(key);
+        if (Number.isNaN(num) || num < 1 || num > MAX_LESSONS_PER_DAY) continue;
+        if (scheduledNumSet.has(num) || hasLessonContent(lesson)) {
+          cleanedLessons[num] = { ...lesson, lessonNumber: num };
+        }
+      }
+
+      const payload: DiaryDayRecord = {
         ...draft,
+        lessons: cleanedLessons,
         updatedAt: new Date().toISOString(),
-      });
+      };
+      await onSaveDay(payload);
+      setDraft(payload);
       setIsDirty(false);
       setSavedNotice('День збережено');
     } catch {
@@ -505,23 +647,25 @@ export const ObservationDiarySection: React.FC<Props> = ({
               Підтягнути з розкладу
             </button>
           )}
-          <div className="inline-flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setAllExpanded(true)}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              Розгорнути всі
-            </button>
-            <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">/</span>
-            <button
-              type="button"
-              onClick={() => setAllExpanded(false)}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              Згорнути всі
-            </button>
-          </div>
+          {lessonNumbers.length > 0 && (
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setAllExpanded(true)}
+                className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Розгорнути всі
+              </button>
+              <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">/</span>
+              <button
+                type="button"
+                onClick={() => setAllExpanded(false)}
+                className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Згорнути всі
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -537,23 +681,63 @@ export const ObservationDiarySection: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Dynamic Lesson Accordions (6+ lessons matching schedule, up to 12) */}
-      <div className="space-y-3">
-        {lessonNumbers.map((num) => {
-          const lesson = draft.lessons[num];
-          if (!lesson) return null;
-          const isOpen = Boolean(expandedLessons[num]);
-          const filledCount = countFilledIndicators(lesson);
-          const masteryTitle = DIARY_OPTIONS.mastery.find((m) => m.id === lesson.mastery)?.label;
-          const masteryColorClass =
-            (lesson.mastery && MASTERY_SUMMARY_TEXT_CLASSES[lesson.mastery]) ||
-            'text-slate-700 dark:text-slate-300';
+      {/* Schedule-synced Lesson Accordions */}
+      {lessonNumbers.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-8 text-center space-y-4 shadow-sm">
+          <div className="mx-auto w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 inline-flex items-center justify-center">
+            <CalendarDays className="w-5 h-5" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              На цей день у розкладі немає уроків
+            </h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+              {dayKey
+                ? `Додайте предмети на ${(weekdayLabel || '').toLowerCase()} у розділі «Розклад», і вони автоматично відобразяться у щоденнику.`
+                : 'Обрана дата припадає на вихідний день. За потреби ви можете додати позаплановий урок або переглянути тижневий розклад.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            {onOpenSchedule && (
+              <button
+                type="button"
+                onClick={onOpenSchedule}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                Перейти до розкладу
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={handleAddExtraLesson}
+                className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Додати урок
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {lessonNumbers.map((num) => {
+            const lesson = draft.lessons[num];
+            if (!lesson) return null;
+            const isOpen = Boolean(expandedLessons[num]);
+            const filledCount = countFilledIndicators(lesson);
+            const isUnscheduled = !scheduledNumSet.has(num);
+            const masteryTitle = DIARY_OPTIONS.mastery.find((m) => m.id === lesson.mastery)?.label;
+            const masteryColorClass =
+              (lesson.mastery && MASTERY_SUMMARY_TEXT_CLASSES[lesson.mastery]) ||
+              'text-slate-700 dark:text-slate-300';
 
-          return (
-            <div
-              key={num}
-              className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden transition-shadow"
-            >
+            return (
+              <div
+                key={num}
+                className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden transition-shadow"
+              >
               {/* Accordion Header */}
               <button
                 type="button"
@@ -709,12 +893,42 @@ export const ObservationDiarySection: React.FC<Props> = ({
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-80"
                     />
                   </label>
+
+                  {!readOnly && isUnscheduled && (
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                      <span className="text-xs text-slate-400 dark:text-slate-500">
+                        Позаплановий урок (відсутній у поточному розкладі)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveUnscheduledLesson(num)}
+                        className="min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Прибрати урок
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           );
         })}
+
+        {!readOnly && lessonNumbers.length < MAX_LESSONS_PER_DAY && (
+          <div className="flex justify-start pt-1">
+            <button
+              type="button"
+              onClick={handleAddExtraLesson}
+              className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600 bg-white/70 dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Додати урок
+            </button>
+          </div>
+        )}
       </div>
+      )}
 
       {/* Day Summary & Footer Save Action */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">

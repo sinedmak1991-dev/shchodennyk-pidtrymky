@@ -86,6 +86,7 @@ import type {
 import { LoginScreen } from './components/LoginScreen';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ThemeAppearancePanel } from './components/ThemeAppearancePanel';
+import { filterDiaryDaysInPeriod, type PdfReportPeriod } from './utils/pdfReportPeriod';
 
 // Lazy-loaded journal sections & modals (not loaded on the initial login screen)
 const ObservationDiarySection = lazy(() =>
@@ -176,6 +177,11 @@ const AddStudentModal = lazy(() =>
 const DeleteStudentModal = lazy(() =>
   import('./components/DeleteStudentModal').then((m) => ({
     default: m.DeleteStudentModal,
+  }))
+);
+const PdfReportModal = lazy(() =>
+  import('./components/PdfReportModal').then((m) => ({
+    default: m.PdfReportModal,
   }))
 );
 const AboutProjectModal = lazy(() =>
@@ -454,6 +460,8 @@ export default function App() {
   const [studentPendingDelete, setStudentPendingDelete] = useState<StudentJournalBundle | null>(null);
   const [deletingStudent, setDeletingStudent] = useState(false);
   const [deleteStudentError, setDeleteStudentError] = useState<string | null>(null);
+  const [pdfModalStudent, setPdfModalStudent] = useState<StudentJournalBundle | null>(null);
+  const [diarySelectedDate, setDiarySelectedDate] = useState<string>('');
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
 
@@ -1510,6 +1518,8 @@ export default function App() {
     setActiveSection('diary');
     setMobileMenuOpen(false);
     setShowAddStudentModal(false);
+    setStudentPendingDelete(null);
+    setPdfModalStudent(null);
     setShowPrivacyModal(false);
     setShowAboutModal(false);
 
@@ -1539,10 +1549,29 @@ export default function App() {
     exportStudentToCsv(selectedStudent, activeRole);
   };
 
-  const triggerPdfExport = async (targetStudent?: StudentJournalBundle | null) => {
+  const openPdfReportModal = (targetStudent?: StudentJournalBundle | null) => {
     if (!canExportPdf) return;
     const studentToExport = targetStudent ?? selectedStudent;
     if (!studentToExport || pdfExporting) return;
+    setPdfModalStudent(studentToExport);
+  };
+
+  const handleGeneratePeriodPdf = async (period: PdfReportPeriod) => {
+    if (!canExportPdf || !pdfModalStudent || pdfExporting) return;
+    const studentToExport = pdfModalStudent;
+
+    const matchingDays = filterDiaryDaysInPeriod(
+      studentToExport.diary,
+      period.startDate,
+      period.endDate
+    );
+    if (matchingDays.length === 0) {
+      setPdfNotice({
+        type: 'error',
+        text: 'За обраний період немає збережених записів',
+      });
+      return;
+    }
 
     setPdfExporting(true);
     setPdfNotice(null);
@@ -1550,30 +1579,33 @@ export default function App() {
     try {
       const targetAssistantData =
         dataset.assistants[studentToExport.profile.assistantId] || currentAssistantData;
-      const { exportStudentToPdf } = await import('./utils/pdfExportUtils');
+      const { exportDiaryPeriodToPdf } = await import('./utils/pdfExportUtils');
       const [fileName] = await Promise.all([
-        exportStudentToPdf({
+        exportDiaryPeriodToPdf({
           student: studentToExport,
           assistantData: targetAssistantData,
           role: activeRole,
-          activeSection,
+          period,
         }),
-        new Promise((resolve) => window.setTimeout(resolve, 450)),
+        new Promise((resolve) => window.setTimeout(resolve, 350)),
       ]);
+      setPdfModalStudent(null);
       setPdfNotice({
         type: 'success',
         text: `PDF збережено: ${fileName}`,
       });
     } catch (err) {
-      console.error('Помилка формування PDF:', err);
-      setPdfNotice({
-        type: 'error',
-        text: 'Не вдалося автоматично сформувати PDF. Спробуйте друк браузера (Ctrl+P).',
-      });
-      try {
-        window.print();
-      } catch {
-        // ignore iframe print restrictions
+      if (err instanceof Error && err.message === 'EMPTY_PERIOD') {
+        setPdfNotice({
+          type: 'error',
+          text: 'За обраний період немає збережених записів',
+        });
+      } else {
+        console.error('Помилка формування PDF:', err);
+        setPdfNotice({
+          type: 'error',
+          text: 'Не вдалося сформувати PDF. Спробуйте ще раз.',
+        });
       }
     } finally {
       setPdfExporting(false);
@@ -1581,7 +1613,7 @@ export default function App() {
   };
 
   const handlePrintPdf = () => {
-    void triggerPdfExport(selectedStudent);
+    openPdfReportModal(selectedStudent);
   };
 
   // In real Firebase mode, avoid flashing empty workspace while checking session
@@ -1646,7 +1678,7 @@ export default function App() {
             setSelectedStudentId(id);
             const targetStudent = dataset.students[id];
             if (targetStudent) {
-              void triggerPdfExport(targetStudent);
+              openPdfReportModal(targetStudent);
             }
           }}
           onDeleteStudent={canDeleteStudent ? handleRequestDeleteStudent : undefined}
@@ -1790,6 +1822,8 @@ export default function App() {
             diaryRecords={selectedStudent.diary}
             readOnly={isReadOnly}
             onSaveDay={handleSaveDiaryDay}
+            onOpenSchedule={() => setActiveSection('schedule')}
+            onSelectedDateChange={setDiarySelectedDate}
           />
         );
       case 'dynamics':
@@ -2257,17 +2291,17 @@ export default function App() {
                   disabled={pdfExporting}
                   aria-busy={pdfExporting}
                   className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-surface/60 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-70 disabled:cursor-wait inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer print:hidden"
-                  title="Завантажити документ у форматі PDF (A4)"
+                  title="Сформувати звіт PDF за обраний період"
                 >
                   {pdfExporting ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
-                      <span className="hidden sm:inline">Формування PDF...</span>
+                      <span className="hidden sm:inline">Формування…</span>
                     </>
                   ) : (
                     <>
                       <Printer className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Експорт PDF</span>
+                      <span className="hidden sm:inline">Звіт PDF</span>
                     </>
                   )}
                 </button>
@@ -2356,6 +2390,22 @@ export default function App() {
               }
             }}
             onConfirm={handleConfirmDeleteStudent}
+          />
+        )}
+
+        {canExportPdf && pdfModalStudent && (
+          <PdfReportModal
+            student={pdfModalStudent}
+            initialDate={
+              (pdfModalStudent.profile.id === selectedStudent?.profile.id && diarySelectedDate) ||
+              Object.keys(pdfModalStudent.diary).sort((a, b) => b.localeCompare(a))[0] ||
+              new Date().toISOString().slice(0, 10)
+            }
+            exporting={pdfExporting}
+            onClose={() => {
+              if (!pdfExporting) setPdfModalStudent(null);
+            }}
+            onGenerate={handleGeneratePeriodPdf}
           />
         )}
 

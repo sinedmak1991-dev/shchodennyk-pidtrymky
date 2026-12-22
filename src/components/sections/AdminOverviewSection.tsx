@@ -772,7 +772,8 @@ export const AdminOverviewSection: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => onPrintStudent(stu.profile.id)}
-                              title="Друк у PDF (A4)"
+                              title="Звіт PDF"
+                              aria-label={`Звіт PDF для ${stu.profile.fullName}`}
                               className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-surface-subtle transition-colors cursor-pointer"
                             >
                               <Printer className="w-4 h-4" />
