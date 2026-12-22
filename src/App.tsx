@@ -15,6 +15,7 @@ import {
   Plus,
   Printer,
   RotateCcw,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -34,6 +35,7 @@ import {
   deleteParentWorkFs,
   deletePrivateNoteFs,
   deleteSelfEducationItemFs,
+  deleteStudentFs,
   deleteSupportTeamMemberFs,
   deleteTeamMeetingFs,
   ensureUserProfileInFirestore,
@@ -169,6 +171,11 @@ const PrintJournalView = lazy(() =>
 const AddStudentModal = lazy(() =>
   import('./components/AddStudentModal').then((m) => ({
     default: m.AddStudentModal,
+  }))
+);
+const DeleteStudentModal = lazy(() =>
+  import('./components/DeleteStudentModal').then((m) => ({
+    default: m.DeleteStudentModal,
   }))
 );
 const AboutProjectModal = lazy(() =>
@@ -444,6 +451,9 @@ export default function App() {
   });
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const [showAddStudentModal, setShowAddStudentModal] = useState(false);
+  const [studentPendingDelete, setStudentPendingDelete] = useState<StudentJournalBundle | null>(null);
+  const [deletingStudent, setDeletingStudent] = useState(false);
+  const [deleteStudentError, setDeleteStudentError] = useState<string | null>(null);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
 
@@ -531,6 +541,7 @@ export default function App() {
   const isReadOnly = activeRole === 'parent';
   const canExportPdf = activeRole === 'admin' || activeRole === 'assistant';
   const canExportBackup = activeRole === 'admin';
+  const canDeleteStudent = activeRole === 'admin' || activeRole === 'assistant';
 
   const updateDatasetState = (updater: (prev: AppDataset) => AppDataset) => {
     if (effectiveMode === 'firebase') {
@@ -945,6 +956,101 @@ export default function App() {
         },
       };
     });
+  };
+
+  const handleRequestDeleteStudent = (student: StudentJournalBundle | null) => {
+    if (!student || !canDeleteStudent) return;
+    if (activeRole === 'assistant' && student.profile.assistantId !== activeAssistantId) {
+      return;
+    }
+    setDeleteStudentError(null);
+    setStudentPendingDelete(student);
+  };
+
+  const handleConfirmDeleteStudent = async () => {
+    if (!studentPendingDelete || deletingStudent || !canDeleteStudent) return;
+
+    const target = studentPendingDelete;
+    const studentId = target.profile.id;
+    const studentName = target.profile.fullName?.trim() || 'Учень';
+
+    if (activeRole === 'assistant' && target.profile.assistantId !== activeAssistantId) {
+      setDeleteStudentError('Ви можете видаляти лише власних закріплених учнів.');
+      return;
+    }
+
+    setDeletingStudent(true);
+    setDeleteStudentError(null);
+
+    try {
+      if (effectiveMode === 'firebase') {
+        const linkedUserUids =
+          activeRole === 'admin'
+            ? Array.from(
+                new Set([
+                  ...dataset.users
+                    .filter((u) => (u.studentIds || []).includes(studentId))
+                    .map((u) => u.uid),
+                  ...(target.profile.parentUids || []),
+                  ...(target.profile.parentUid ? [target.profile.parentUid] : []),
+                  ...(target.profile.assistantId ? [target.profile.assistantId] : []),
+                ])
+              )
+            : [];
+        await deleteStudentFs(studentId, activeRole, linkedUserUids);
+      }
+
+      const remainingVisible = visibleStudents.filter((s) => s.profile.id !== studentId);
+      const nextStudentId = remainingVisible[0]?.profile.id || '';
+
+      updateDatasetState((prev) => {
+        const nextStudents = { ...prev.students };
+        delete nextStudents[studentId];
+        const nextUsers = prev.users.map((u) =>
+          (u.studentIds || []).includes(studentId)
+            ? { ...u, studentIds: u.studentIds.filter((id) => id !== studentId) }
+            : u
+        );
+        return {
+          ...prev,
+          students: nextStudents,
+          users: nextUsers,
+        };
+      });
+
+      if (selectedStudentId === studentId) {
+        setSelectedStudentId(nextStudentId);
+        if (activeRole === 'admin') {
+          setActiveSection('adminOverview');
+        } else if (activeSection === 'studentProfile') {
+          setActiveSection('diary');
+        }
+      }
+
+      setStudentPendingDelete(null);
+      setPdfNotice({
+        type: 'success',
+        text: `Картку учня «${studentName}» видалено.`,
+      });
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
+      if (
+        raw.toLowerCase().includes('permission-denied') ||
+        raw.toLowerCase().includes('missing or insufficient permissions')
+      ) {
+        setDeleteStudentError(
+          'Недостатньо прав (permission-denied) для видалення цієї картки учня.'
+        );
+      } else {
+        setDeleteStudentError(
+          raw && !raw.startsWith('{')
+            ? raw
+            : 'Не вдалося видалити картку учня. Спробуйте ще раз.'
+        );
+      }
+    } finally {
+      setDeletingStudent(false);
+    }
   };
 
   const handleSaveDiaryDay = async (record: DiaryDayRecord) => {
@@ -1543,6 +1649,7 @@ export default function App() {
               void triggerPdfExport(targetStudent);
             }
           }}
+          onDeleteStudent={canDeleteStudent ? handleRequestDeleteStudent : undefined}
           onCreateUser={handleCreateManagedUser}
           onUpdateUserProfile={handleUpdateManagedUserProfile}
           onResetUserPassword={handleResetUserPassword}
@@ -1614,7 +1721,11 @@ export default function App() {
             key={sid}
             profile={selectedStudent.profile}
             readOnly={isReadOnly}
+            canDelete={canDeleteStudent}
             onSaveProfile={handleSaveStudentProfile}
+            onRequestDelete={
+              canDeleteStudent ? () => handleRequestDeleteStudent(selectedStudent) : undefined
+            }
           />
         );
       case 'correctionalClasses':
@@ -1862,29 +1973,42 @@ export default function App() {
                 {selectedStudent?.profile.grade ? ` · ${selectedStudent.profile.grade}` : ''}
               </div>
             ) : (
-              <div className="relative">
-                <select
-                  value={selectedStudentId}
-                  onChange={(e) => setSelectedStudentId(e.target.value)}
-                  aria-label="Обрати учня з ООП"
-                  title={
-                    selectedStudent
-                      ? `${selectedStudent.profile.fullName}${selectedStudent.profile.grade ? ` · ${selectedStudent.profile.grade}` : ''}`
-                      : ''
-                  }
-                  className="appearance-none w-full min-h-[40px] pl-3 pr-9 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-surface-subtle text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate cursor-pointer"
-                >
-                  {visibleStudents.map((stu) => (
-                    <option key={stu.profile.id} value={stu.profile.id}>
-                      {stu.profile.fullName}
-                      {stu.profile.grade ? ` · ${stu.profile.grade}` : ''}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500"
-                />
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1 min-w-0">
+                  <select
+                    value={selectedStudentId}
+                    onChange={(e) => setSelectedStudentId(e.target.value)}
+                    aria-label="Обрати учня з ООП"
+                    title={
+                      selectedStudent
+                        ? `${selectedStudent.profile.fullName}${selectedStudent.profile.grade ? ` · ${selectedStudent.profile.grade}` : ''}`
+                        : ''
+                    }
+                    className="appearance-none w-full min-h-[40px] pl-3 pr-9 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-surface-subtle text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate cursor-pointer"
+                  >
+                    {visibleStudents.map((stu) => (
+                      <option key={stu.profile.id} value={stu.profile.id}>
+                        {stu.profile.fullName}
+                        {stu.profile.grade ? ` · ${stu.profile.grade}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500"
+                  />
+                </div>
+                {canDeleteStudent && selectedStudent && (
+                  <button
+                    type="button"
+                    onClick={() => handleRequestDeleteStudent(selectedStudent)}
+                    title="Видалити учня"
+                    aria-label={`Видалити учня ${selectedStudent.profile.fullName}`}
+                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-surface-subtle text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 dark:hover:border-rose-900/70 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -2217,6 +2341,21 @@ export default function App() {
             }
             onClose={() => setShowAddStudentModal(false)}
             onCreate={handleCreateStudent}
+          />
+        )}
+
+        {canDeleteStudent && studentPendingDelete && (
+          <DeleteStudentModal
+            student={studentPendingDelete}
+            deleting={deletingStudent}
+            error={deleteStudentError}
+            onCancel={() => {
+              if (!deletingStudent) {
+                setStudentPendingDelete(null);
+                setDeleteStudentError(null);
+              }
+            }}
+            onConfirm={handleConfirmDeleteStudent}
           />
         )}
 

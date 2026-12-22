@@ -562,7 +562,7 @@ service cloud.firestore {
         );
       allow delete: if isValidId(studentId) && isSignedIn() && (
         isAdminForData(existing()) ||
-        (isAssistant() && existing().assistantId == request.auth.uid)
+        (isAssistant() && existing().assistantId == request.auth.uid && isSameInstitution(existing()))
       );
 
       match /correctionalClasses/{itemId} {

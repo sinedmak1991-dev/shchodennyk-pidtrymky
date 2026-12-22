@@ -57,6 +57,7 @@ interface Props {
   currentUserUid?: string;
   onSelectStudent: (studentId: string) => void;
   onPrintStudent: (studentId: string) => void;
+  onDeleteStudent?: (student: StudentJournalBundle) => void;
   onCreateUser: (payload: CreateUserPayload) => Promise<ManagedUser>;
   onUpdateUserProfile: (user: ManagedUser, updates: UpdateUserPayload) => Promise<void>;
   onResetUserPassword: (email: string) => Promise<void>;
@@ -104,6 +105,7 @@ export const AdminOverviewSection: React.FC<Props> = ({
   currentUserUid,
   onSelectStudent,
   onPrintStudent,
+  onDeleteStudent,
   onCreateUser,
   onUpdateUserProfile,
   onResetUserPassword,
@@ -775,6 +777,17 @@ export const AdminOverviewSection: React.FC<Props> = ({
                             >
                               <Printer className="w-4 h-4" />
                             </button>
+                            {onDeleteStudent && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteStudent(stu)}
+                                title="Видалити учня"
+                                aria-label={`Видалити учня ${stu.profile.fullName}`}
+                                className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

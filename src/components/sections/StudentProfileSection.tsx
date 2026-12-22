@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 import { DIFFICULTY_CATEGORY_OPTIONS, SUPPORT_LEVEL_OPTIONS } from '../../data/constants';
 import type { StudentProfile } from '../../types/journal';
 
 interface Props {
   profile: StudentProfile;
   readOnly: boolean;
+  canDelete?: boolean;
   onSaveProfile: (next: StudentProfile) => Promise<void> | void;
+  onRequestDelete?: () => void;
 }
 
 const INPUT_CLASS =
@@ -15,7 +17,9 @@ const INPUT_CLASS =
 export const StudentProfileSection: React.FC<Props> = ({
   profile,
   readOnly,
+  canDelete = false,
   onSaveProfile,
+  onRequestDelete,
 }) => {
   const [draft, setDraft] = useState<StudentProfile>(profile);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -253,10 +257,22 @@ export const StudentProfileSection: React.FC<Props> = ({
               </label>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
+              {canDelete && onRequestDelete ? (
+                <button
+                  type="button"
+                  onClick={onRequestDelete}
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl border border-rose-200/90 dark:border-rose-900/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Видалити учня
+                </button>
+              ) : (
+                <span />
+              )}
               <button
                 type="submit"
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 Зберегти відомості

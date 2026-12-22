@@ -1037,6 +1037,90 @@ export async function saveStudentProfileFs(profile: StudentProfile, isNew: boole
   }
 }
 
+const STUDENT_SUBCOLLECTIONS = [
+  'correctionalClasses',
+  'supportTeam',
+  'teamMeetings',
+  'schedule',
+  'attendance',
+  'diary',
+  'dynamics',
+  'socialEmotional',
+  'parentWork',
+  'notes',
+] as const;
+
+export async function deleteStudentFs(
+  studentId: string,
+  role: UserRole,
+  linkedUserUids: string[] = []
+): Promise<void> {
+  if (role !== 'admin' && role !== 'assistant') {
+    throw new Error('Недостатньо прав для видалення картки учня.');
+  }
+
+  const studentPath = `students/${studentId}`;
+
+  // 1. Delete all subcollection documents BEFORE deleting the parent student doc
+  // (Firestore rules verify studentExists(studentId) on subcollection delete)
+  try {
+    await Promise.all(
+      STUDENT_SUBCOLLECTIONS.map(async (subcol) => {
+        const subPath = `students/${studentId}/${subcol}`;
+        for (let pass = 0; pass < 10; pass++) {
+          const snap = await getDocs(
+            query(collection(db, subPath), where('studentId', '==', studentId), limit(200))
+          );
+          if (snap.empty) break;
+          await Promise.all(snap.docs.map((item) => deleteDoc(item.ref)));
+          if (snap.size < 200) break;
+        }
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, studentPath);
+  }
+
+  // 2. Delete the student profile document from /students/{studentId}
+  try {
+    await deleteDoc(doc(db, 'students', studentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, studentPath);
+  }
+
+  // 3. For admin role, unlink deleted studentId from linked /users/{uid} profiles
+  // (Assistants do not have permission to edit other users' /users documents)
+  if (role === 'admin' && linkedUserUids.length > 0) {
+    const uniqueUids = Array.from(new Set(linkedUserUids.filter(Boolean)));
+    await Promise.allSettled(
+      uniqueUids.map(async (uid) => {
+        const userRef = doc(db, 'users', uid);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) return;
+        const data = userSnap.data();
+        const hasInArray =
+          Array.isArray(data.studentIds) && data.studentIds.includes(studentId);
+        const hasAssignedField = data.assignedStudentId === studentId;
+        if (!hasInArray && !hasAssignedField) return;
+
+        const updatePayload: Record<string, unknown> = {
+          updatedAt: serverTimestamp(),
+        };
+        if (hasInArray) {
+          updatePayload.studentIds = arrayRemove(studentId);
+        }
+        if (hasAssignedField) {
+          const remaining = Array.isArray(data.studentIds)
+            ? data.studentIds.filter((id): id is string => typeof id === 'string' && id !== studentId)
+            : [];
+          updatePayload.assignedStudentId = remaining[0] || '';
+        }
+        await updateDoc(userRef, updatePayload);
+      })
+    );
+  }
+}
+
 export async function saveDiaryDayFs(studentId: string, assistantId: string, record: DiaryDayRecord) {
   const path = `students/${studentId}/diary/${record.date}`;
   try {
