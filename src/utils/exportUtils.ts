@@ -52,6 +52,10 @@ function skillLevelLabel(level: string): string {
  * з UTF-8 BOM (\uFEFF) та роздільником ";" для коректного відображення кирилиці в Excel.
  */
 export function exportStudentToCsv(student: StudentJournalBundle, role: UserRole) {
+  if (role !== 'admin') {
+    return;
+  }
+
   const rows: string[][] = [];
   const p = student.profile;
 
@@ -81,22 +85,20 @@ export function exportStudentToCsv(student: StudentJournalBundle, role: UserRole
   });
   rows.push([]);
 
-  // 3. Команда супроводу та засідання (тільки не для батьків)
-  if (role !== 'parent') {
-    rows.push(['РОЗДІЛ 6. СКЛАД КОМАНДИ ПСИХОЛОГО-ПЕДАГОГІЧНОГО СУПРОВОДУ']);
-    rows.push(['№', 'ПІБ', 'Посада']);
-    student.supportTeam.forEach((m, i) => {
-      rows.push([String(i + 1), m.fullName, m.position]);
-    });
-    rows.push([]);
+  // 3. Команда супроводу та засідання
+  rows.push(['РОЗДІЛ 6. СКЛАД КОМАНДИ ПСИХОЛОГО-ПЕДАГОГІЧНОГО СУПРОВОДУ']);
+  rows.push(['№', 'ПІБ', 'Посада']);
+  student.supportTeam.forEach((m, i) => {
+    rows.push([String(i + 1), m.fullName, m.position]);
+  });
+  rows.push([]);
 
-    rows.push(['РОЗДІЛ 7. ГРАФІК ЗАСІДАНЬ КОМАНДИ СУПРОВОДУ']);
-    rows.push(['№', 'Зміст роботи', 'Дата / місяць']);
-    student.teamMeetings.forEach((m, i) => {
-      rows.push([String(i + 1), m.content, m.dateLabel]);
-    });
-    rows.push([]);
-  }
+  rows.push(['РОЗДІЛ 7. ГРАФІК ЗАСІДАНЬ КОМАНДИ СУПРОВОДУ']);
+  rows.push(['№', 'Зміст роботи', 'Дата / місяць']);
+  student.teamMeetings.forEach((m, i) => {
+    rows.push([String(i + 1), m.content, m.dateLabel]);
+  });
+  rows.push([]);
 
   // 4. Розклад уроків
   rows.push(['РОЗДІЛ 8. РОЗКЛАД УРОКІВ']);
@@ -229,15 +231,13 @@ export function exportStudentToCsv(student: StudentJournalBundle, role: UserRole
     rows.push([String(idx + 1), pw.date, pw.activityType, pw.topic]);
   });
 
-  // 10. Нотатки (тільки не для батьків)
-  if (role !== 'parent') {
-    rows.push([]);
-    rows.push(['РОЗДІЛ 14. ПРИВАТНІ НОТАТКИ АСИСТЕНТА']);
-    rows.push(['Дата', 'Заголовок', 'Зміст']);
-    student.notes.forEach((n) => {
-      rows.push([n.date, n.title, n.content]);
-    });
-  }
+  // 10. Нотатки
+  rows.push([]);
+  rows.push(['РОЗДІЛ 14. ПРИВАТНІ НОТАТКИ АСИСТЕНТА']);
+  rows.push(['Дата', 'Заголовок', 'Зміст']);
+  student.notes.forEach((n) => {
+    rows.push([n.date, n.title, n.content]);
+  });
 
   const csvBody = rows.map((row) => row.map(escapeCsvCell).join(';')).join('\r\n');
   const bom = '\uFEFF';

@@ -215,9 +215,13 @@ export async function exportStudentToPdf({
   role,
   activeSection,
 }: ExportPdfOptions): Promise<string> {
+  if (role !== 'admin' && role !== 'assistant') {
+    throw new Error('Експорт у PDF доступний лише для асистента вчителя та адміністратора.');
+  }
+
   const pdfMake = await getPdfMakeInstance();
   const p = student.profile;
-  const isParent = role === 'parent';
+  const isParent = false;
 
   const institutionName =
     assistantData?.assistant.institutionName ||

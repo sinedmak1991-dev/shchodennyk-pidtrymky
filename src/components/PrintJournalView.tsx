@@ -27,7 +27,7 @@ function skillLabel(v: string): string {
 }
 
 export const PrintJournalView: React.FC<Props> = ({ student, assistantData, role }) => {
-  if (!student) return null;
+  if (!student || (role !== 'admin' && role !== 'assistant')) return null;
   const p = student.profile;
   const attStats = computeAttendanceStats(student.attendance);
   const diaryEntries = Object.values(student.diary).sort((a, b) => b.date.localeCompare(a.date));
@@ -377,8 +377,8 @@ export const PrintJournalView: React.FC<Props> = ({ student, assistantData, role
         </section>
       )}
 
-      {/* Assistant-only sections strictly excluded when role === 'parent' */}
-      {role !== 'parent' && student.supportTeam.length > 0 && (
+      {/* Assistant/admin-only support team section */}
+      {student.supportTeam.length > 0 && (
         <section className="space-y-2 print-avoid-break">
           <h2 className="text-sm font-bold uppercase">Склад команди психолого-педагогічного супроводу</h2>
           <table>

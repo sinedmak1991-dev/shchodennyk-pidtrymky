@@ -514,6 +514,8 @@ export default function App() {
 
   const currentAssistantData = dataset.assistants[currentAssistantIdForDocs];
   const isReadOnly = activeRole === 'parent';
+  const canExportPdf = activeRole === 'admin' || activeRole === 'assistant';
+  const canExportBackup = activeRole === 'admin';
 
   const updateDatasetState = (updater: (prev: AppDataset) => AppDataset) => {
     if (effectiveMode === 'firebase') {
@@ -1410,12 +1412,13 @@ export default function App() {
   };
 
   const handleExportCsv = async () => {
-    if (!selectedStudent) return;
+    if (!canExportBackup || !selectedStudent) return;
     const { exportStudentToCsv } = await import('./utils/exportUtils');
     exportStudentToCsv(selectedStudent, activeRole);
   };
 
   const triggerPdfExport = async (targetStudent?: StudentJournalBundle | null) => {
+    if (!canExportPdf) return;
     const studentToExport = targetStudent ?? selectedStudent;
     if (!studentToExport || pdfExporting) return;
 
@@ -2096,38 +2099,38 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {selectedStudent && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void handleExportCsv()}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-surface/60 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    title="Експорт резервної копії у CSV (Excel)"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">CSV (Excel)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePrintPdf}
-                    disabled={pdfExporting}
-                    aria-busy={pdfExporting}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-surface/60 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-70 disabled:cursor-wait inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer print:hidden"
-                    title="Завантажити документ у форматі PDF (A4)"
-                  >
-                    {pdfExporting ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
-                        <span className="hidden sm:inline">Формування PDF...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Printer className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Експорт PDF</span>
-                      </>
-                    )}
-                  </button>
-                </>
+              {selectedStudent && canExportBackup && (
+                <button
+                  type="button"
+                  onClick={() => void handleExportCsv()}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-surface/60 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  title="Експорт резервної копії у CSV (Excel)"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">CSV (Excel)</span>
+                </button>
+              )}
+              {selectedStudent && canExportPdf && (
+                <button
+                  type="button"
+                  onClick={handlePrintPdf}
+                  disabled={pdfExporting}
+                  aria-busy={pdfExporting}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-surface/60 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-70 disabled:cursor-wait inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer print:hidden"
+                  title="Завантажити документ у форматі PDF (A4)"
+                >
+                  {pdfExporting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                      <span className="hidden sm:inline">Формування PDF...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Printer className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Експорт PDF</span>
+                    </>
+                  )}
+                </button>
               )}
 
               <ThemeAppearancePanel
@@ -2179,11 +2182,13 @@ export default function App() {
 
       {/* Print-Only A4 Paper Journal Sheet & Lazy Modals */}
       <Suspense fallback={null}>
-        <PrintJournalView
-          student={selectedStudent}
-          assistantData={currentAssistantData}
-          role={activeRole}
-        />
+        {canExportPdf && (
+          <PrintJournalView
+            student={selectedStudent}
+            assistantData={currentAssistantData}
+            role={activeRole}
+          />
+        )}
 
         {showAddStudentModal && (
           <AddStudentModal
