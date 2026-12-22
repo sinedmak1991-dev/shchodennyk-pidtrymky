@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useState } from 'react';
-import { ArrowLeft, KeyRound, LogIn } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, LogIn } from 'lucide-react';
 import {
   formatFirebaseAuthError,
   resetPasswordByEmail,
@@ -304,6 +304,7 @@ export const LoginScreen: React.FC<Props> = ({
   const [view, setView] = useState<'login' | 'reset'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState<boolean>(() => {
     try {
       return Boolean(window.localStorage.getItem(PRIVACY_ACCEPTED_STORAGE_KEY));
@@ -446,11 +447,14 @@ export const LoginScreen: React.FC<Props> = ({
                     />
                   </label>
 
-                  <label className="block space-y-1.5">
+                  <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-white/95">
+                      <label
+                        htmlFor="login-password"
+                        className="text-xs font-semibold text-white/95"
+                      >
                         Пароль
-                      </span>
+                      </label>
                       <button
                         type="button"
                         onClick={() => {
@@ -463,16 +467,31 @@ export const LoginScreen: React.FC<Props> = ({
                         Забули пароль?
                       </button>
                     </div>
-                    <input
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Введіть пароль"
-                      className="login-glass-input w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-white/35 dark:border-white/15 bg-white/92 dark:bg-slate-900/75 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors"
-                    />
-                  </label>
+                    <div className="relative">
+                      <input
+                        id="login-password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Введіть пароль"
+                        className="login-glass-input w-full min-h-[44px] pl-3.5 pr-11 py-2.5 rounded-xl border border-white/35 dark:border-white/15 bg-white/92 dark:bg-slate-900/75 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Приховати пароль' : 'Показати пароль'}
+                        className="absolute inset-y-0 right-0 px-3 inline-flex items-center justify-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
 
                   <div className="flex items-start gap-2.5 pt-0.5">
                     <input
