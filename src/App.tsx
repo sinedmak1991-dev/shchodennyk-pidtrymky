@@ -129,7 +129,25 @@ const SIDEBAR_DEFAULT_WIDTH = 300;
 const SIDEBAR_MIN_WIDTH = 240;
 const SIDEBAR_MAX_WIDTH = 420;
 
+function isDemoEnvironment(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.includes('aistudio.google.com') ||
+    host.includes('googleusercontent.com') ||
+    host.includes('webcontainer') ||
+    (host.endsWith('.run.app') && (host.startsWith('ais-dev-') || host.startsWith('ais-pre-')))
+  );
+}
+
+const ALLOW_DEMO_MODE = isDemoEnvironment();
+
 function loadInitialDemoDataset(): AppDataset {
+  if (!ALLOW_DEMO_MODE) {
+    return { assistants: {}, students: {}, users: [] };
+  }
   try {
     const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
     if (raw) {
@@ -175,9 +193,11 @@ export default function App() {
   }, [themeMode, accent, font, scale]);
 
   // Auth & Mode state:
-  // 'demo' = interactive demo mode (default for instant testing of all 3 roles)
-  // 'firebase' = real Firebase Email/Password auth mode (shows LoginScreen if signed out)
-  const [mode, setMode] = useState<'demo' | 'firebase'>('demo');
+  // 'demo' = interactive demo mode (ONLY allowed in Google AI Studio preview / localhost)
+  // 'firebase' = real Firebase Email/Password auth mode (mandatory on production domains)
+  const [mode, setMode] = useState<'demo' | 'firebase'>(() =>
+    ALLOW_DEMO_MODE ? 'demo' : 'firebase'
+  );
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
@@ -194,8 +214,9 @@ export default function App() {
   }, [pdfNotice]);
 
   // Active role & cloud profile display name
-  // Defense-in-depth: an authenticated Firebase session is ALWAYS strictly locked to 'firebase' mode
-  const effectiveMode: 'demo' | 'firebase' = firebaseUser ? 'firebase' : mode;
+  // Defense-in-depth: production hosts & authenticated Firebase sessions are strictly locked to 'firebase' mode
+  const effectiveMode: 'demo' | 'firebase' =
+    !ALLOW_DEMO_MODE || firebaseUser ? 'firebase' : mode;
   const [demoRole, setDemoRole] = useState<UserRole>('assistant');
   const [cloudRole, setCloudRole] = useState<UserRole>('assistant');
   const [cloudDisplayName, setCloudDisplayName] = useState<string>('');
@@ -211,9 +232,9 @@ export default function App() {
 
   const dataset = effectiveMode === 'firebase' ? cloudDataset : demoDataset;
 
-  // Persist demo dataset changes to localStorage only in unauthenticated demo mode
+  // Persist demo dataset changes to localStorage only in unauthenticated preview/local demo mode
   useEffect(() => {
-    if (effectiveMode === 'demo') {
+    if (ALLOW_DEMO_MODE && effectiveMode === 'demo') {
       try {
         window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(demoDataset));
       } catch {
@@ -279,11 +300,11 @@ export default function App() {
 
   // Determine current assistant ID & visible students for active role
   const activeAssistantId = useMemo(() => {
-    if (mode === 'firebase' && firebaseUser) {
+    if (effectiveMode === 'firebase' && firebaseUser) {
       return firebaseUser.uid;
     }
     return 'asst-1';
-  }, [mode, firebaseUser]);
+  }, [effectiveMode, firebaseUser]);
 
   const visibleStudents = useMemo(() => {
     const all = Object.values(dataset.students);
@@ -292,7 +313,7 @@ export default function App() {
       return all.filter((s) => s.profile.assistantId === activeAssistantId);
     }
     // Parent sees strictly their own linked child/children
-    if (mode === 'demo') {
+    if (effectiveMode === 'demo') {
       const demoParent = dataset.users.find((u) => u.uid === 'demo-parent-1');
       if (demoParent && demoParent.studentIds.length > 0) {
         return all.filter((s) => demoParent.studentIds.includes(s.profile.id));
@@ -305,7 +326,7 @@ export default function App() {
     return all.filter(
       (s) => s.profile.parentUid === uid || (s.profile.parentUids || []).includes(uid)
     );
-  }, [dataset.students, dataset.users, activeRole, activeAssistantId, mode, firebaseUser]);
+  }, [dataset.students, dataset.users, activeRole, activeAssistantId, effectiveMode, firebaseUser]);
 
   const [selectedStudentId, setSelectedStudentId] = useState<string>('stu-1');
   const [activeSection, setActiveSection] = useState<SectionId>('diary');
@@ -419,7 +440,7 @@ export default function App() {
   const isReadOnly = activeRole === 'parent';
 
   const updateDatasetState = (updater: (prev: AppDataset) => AppDataset) => {
-    if (mode === 'firebase') {
+    if (effectiveMode === 'firebase') {
       setCloudDataset(updater);
     } else {
       setDemoDataset(updater);
@@ -427,7 +448,7 @@ export default function App() {
   };
 
   const runCloudWrite = async (task: () => Promise<void>, fallbackMessage: string) => {
-    if (mode !== 'firebase') return;
+    if (effectiveMode !== 'firebase') return;
     setCloudError(null);
     try {
       await task();
@@ -446,7 +467,7 @@ export default function App() {
   // ============================================================================
 
   const handleCreateManagedUser = async (payload: CreateUserPayload): Promise<ManagedUser> => {
-    if (mode === 'firebase') {
+    if (effectiveMode === 'firebase') {
       try {
         const created = await createManagedUserFs(payload);
         updateDatasetState((prev) => {
@@ -588,7 +609,7 @@ export default function App() {
     const cleanEducationLevel = (updates.educationLevel || '').trim();
     const cleanAcademicYear = (updates.academicYear || '').trim();
 
-    if (mode === 'firebase') {
+    if (effectiveMode === 'firebase') {
       await updateManagedUserProfileFs(user, {
         fullName: cleanName,
         role: nextRole,
@@ -600,7 +621,7 @@ export default function App() {
     }
 
     // Immediately sync Sidebar profile name if the signed-in user edited their own profile
-    if (mode === 'firebase' && firebaseUser && user.uid === firebaseUser.uid) {
+    if (effectiveMode === 'firebase' && firebaseUser && user.uid === firebaseUser.uid) {
       setCloudDisplayName(cleanName);
     }
 
@@ -1305,6 +1326,7 @@ export default function App() {
   };
 
   const handleResetDemo = () => {
+    if (!ALLOW_DEMO_MODE) return;
     const fresh = structuredClone(DEMO_DATASET);
     setDemoDataset(fresh);
     window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(fresh));
@@ -1354,7 +1376,7 @@ export default function App() {
   };
 
   // In real Firebase mode, avoid flashing empty workspace while checking session
-  if (mode === 'firebase' && !authReady) {
+  if (effectiveMode === 'firebase' && !authReady) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-canvas text-slate-500 dark:text-slate-400">
         <div className="inline-flex items-center gap-2.5 text-sm font-medium">
@@ -1366,7 +1388,7 @@ export default function App() {
   }
 
   // In real Firebase mode, when not authenticated yet, show the Email/Password Login Screen
-  if (mode === 'firebase' && authReady && !firebaseUser) {
+  if (effectiveMode === 'firebase' && authReady && !firebaseUser) {
     return (
       <LoginScreen
         themeMode={themeMode}
@@ -1377,9 +1399,13 @@ export default function App() {
         onChangeAccent={setAccent}
         onChangeFont={setFont}
         onChangeScale={setScale}
-        onEnterDemo={() => {
-          if (!firebaseUser) setMode('demo');
-        }}
+        onEnterDemo={
+          ALLOW_DEMO_MODE
+            ? () => {
+                if (!firebaseUser) setMode('demo');
+              }
+            : undefined
+        }
       />
     );
   }
@@ -1387,7 +1413,7 @@ export default function App() {
   const currentSectionMeta = JOURNAL_SECTIONS.find((s) => s.id === activeSection);
 
   const renderMainContent = () => {
-    if (mode === 'firebase' && cloudLoading) {
+    if (effectiveMode === 'firebase' && cloudLoading) {
       return (
         <div className="space-y-4 py-6">
           <div className="h-8 w-64 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
@@ -1401,8 +1427,8 @@ export default function App() {
       return (
         <AdminOverviewSection
           dataset={dataset}
-          mode={mode}
-          currentUserUid={mode === 'firebase' ? firebaseUser?.uid : 'demo-admin-1'}
+          mode={effectiveMode}
+          currentUserUid={effectiveMode === 'firebase' ? firebaseUser?.uid : 'demo-admin-1'}
           onSelectStudent={(id) => {
             setSelectedStudentId(id);
             setActiveSection('diary');
@@ -1626,7 +1652,7 @@ export default function App() {
 
       {/* Role & Student Switcher Block */}
       <div className="px-4 pt-3.5 pb-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3 shrink-0">
-        {effectiveMode === 'demo' && !firebaseUser ? (
+        {ALLOW_DEMO_MODE && effectiveMode === 'demo' && !firebaseUser ? (
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
               <span>Демо-режим · Роль</span>
@@ -1809,7 +1835,7 @@ export default function App() {
 
       {/* Sidebar Footer: Email/Password Login / Sign Out Switch */}
       <div className="p-3.5 border-t border-slate-200/80 dark:border-slate-800 shrink-0 space-y-2.5">
-        {mode === 'firebase' && firebaseUser ? (
+        {effectiveMode === 'firebase' && firebaseUser ? (
           <button
             type="button"
             onClick={handleSignOut}

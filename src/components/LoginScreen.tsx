@@ -22,7 +22,7 @@ interface Props {
   onChangeAccent: (accent: AccentKey) => void;
   onChangeFont: (font: FontKey) => void;
   onChangeScale: (scale: ScaleKey) => void;
-  onEnterDemo: () => void;
+  onEnterDemo?: () => void;
 }
 
 /**
@@ -544,15 +544,17 @@ export const LoginScreen: React.FC<Props> = ({
                 </form>
               )}
 
-              {/* Secondary Demo Mode Action */}
+              {/* Card Footer (Demo action shown only in preview/local environment) */}
               <div className="pt-4 border-t border-white/20 space-y-3">
-                <button
-                  type="button"
-                  onClick={onEnterDemo}
-                  className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-white/30 bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors cursor-pointer"
-                >
-                  Перейти в демо-режим (тест усіх 3 ролей)
-                </button>
+                {onEnterDemo && (
+                  <button
+                    type="button"
+                    onClick={onEnterDemo}
+                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-white/30 bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors cursor-pointer"
+                  >
+                    Перейти в демо-режим (тест усіх 3 ролей)
+                  </button>
+                )}
                 <p className="text-[11px] text-white/75 leading-relaxed text-center">
                   Облікові записи асистентів та батьків створює адміністратор закладу.
                 </p>
