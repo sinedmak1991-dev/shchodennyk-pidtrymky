@@ -1,0 +1,309 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "assistant", "parent"] },
+        "schoolName": { "type": "string", "maxLength": 200 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "institutionName": { "type": "string", "maxLength": 200 },
+        "educationLevel": { "type": "string", "maxLength": 100 },
+        "academicYear": { "type": "string", "maxLength": 30 },
+        "assignedStudentId": { "type": "string", "maxLength": 128 },
+        "studentIds": { "type": "array", "description": "Assigned student document IDs (parent children or assistant students)." },
+        "privacyAcceptedAt": { "type": "string", "format": "date-time", "description": "Timestamp when user accepted privacy policy and personal data consent." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AssistantWorkspace": {
+      "title": "AssistantWorkspace",
+      "description": "Assistant teacher metadata and school year info.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "schoolName": { "type": "string", "maxLength": 200 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "institutionName": { "type": "string", "maxLength": 200 },
+        "educationLevel": { "type": "string", "maxLength": 100 },
+        "academicYear": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullName", "schoolName", "academicYear", "createdAt", "updatedAt"]
+    },
+    "AnnualPlanItem": {
+      "title": "AnnualPlanItem",
+      "description": "Row in assistant annual work plan (Section 2).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "deadline": { "type": "string", "maxLength": 120 },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "order", "content", "deadline", "completed", "createdAt", "updatedAt"]
+    },
+    "SelfEducationItem": {
+      "title": "SelfEducationItem",
+      "description": "Row in assistant self-education log (Section 3).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["publishing", "courses", "webinars", "literature"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "date": { "type": "string", "maxLength": 60 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "title", "date", "details", "createdAt", "updatedAt"]
+    },
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "General information about a student with SEN (Section 4).",
+      "type": "object",
+      "properties": {
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "parentUids": { "type": "array", "description": "Linked parent user UIDs (read-only access)." },
+        "parentEmail": { "type": "string", "maxLength": 254 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "birthDate": { "type": "string", "maxLength": 30 },
+        "grade": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "classTeacher": { "type": "string", "maxLength": 150 },
+        "assistantName": { "type": "string", "maxLength": 150 },
+        "ircConclusionNumber": { "type": "string", "maxLength": 100 },
+        "ircConclusionDate": { "type": "string", "maxLength": 30 },
+        "difficultyCategory": { "type": "string", "maxLength": 300 },
+        "supportLevel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assistantId", "fullName", "birthDate", "grade", "classTeacher", "assistantName", "ircConclusionNumber", "ircConclusionDate", "difficultyCategory", "supportLevel", "createdAt", "updatedAt"]
+    },
+    "CorrectionalClass": {
+      "title": "CorrectionalClass",
+      "description": "Psycho-pedagogical and correctional-developmental class (Section 5).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "specialistRole": { "type": "string", "maxLength": 150 },
+        "specialistName": { "type": "string", "maxLength": 150 },
+        "schedule": { "type": "string", "maxLength": 200 },
+        "location": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assistantId", "title", "specialistRole", "specialistName", "schedule", "location", "createdAt", "updatedAt"]
+    },
+    "SupportTeamMember": {
+      "title": "SupportTeamMember",
+      "description": "Member of the psycho-pedagogical support team (Section 6).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "position": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assistantId", "order", "fullName", "position", "createdAt", "updatedAt"]
+    },
+    "TeamMeeting": {
+      "title": "TeamMeeting",
+      "description": "Schedule entry for support team meetings (Section 7).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "dateLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assistantId", "order", "content", "dateLabel", "createdAt", "updatedAt"]
+    },
+    "ScheduleDay": {
+      "title": "ScheduleDay",
+      "description": "Weekly schedule for a single weekday (Section 8).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dayKey": { "type": "string", "enum": ["mon", "tue", "wed", "thu", "fri"] },
+        "lessons": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assistantId", "dayKey", "lessons", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily attendance record for a student (Section 9).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "semester": { "type": "number", "enum": [1, 2] },
+        "status": { "type": "string", "enum": ["present", "absent_illness", "absent_family", "absent_other", "partial"] },
+        "missedLessons": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assistantId", "date", "semester", "status", "missedLessons", "note", "updatedAt"]
+    },
+    "DiaryDayRecord": {
+      "title": "DiaryDayRecord",
+      "description": "Full-day observation diary across lessons 1-6 (Section 10).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "lessons": { "type": "object" },
+        "daySummary": { "type": "string", "maxLength": 1500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assistantId", "date", "lessons", "daySummary", "updatedAt"]
+    },
+    "DynamicsSemester": {
+      "title": "DynamicsSemester",
+      "description": "Development dynamics analysis for 6 fixed domains per semester (Section 11).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semester": { "type": "number", "enum": [1, 2] },
+        "spheres": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assistantId", "semester", "spheres", "updatedAt"]
+    },
+    "SocialEmotionalRecord": {
+      "title": "SocialEmotionalRecord",
+      "description": "Social-emotional skill ratings across 3 categories (Section 12).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ratings": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assistantId", "ratings", "updatedAt"]
+    },
+    "ParentWorkItem": {
+      "title": "ParentWorkItem",
+      "description": "Parent collaboration log entry (Section 13).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "date": { "type": "string", "maxLength": 30 },
+        "activityType": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assistantId", "order", "date", "activityType", "topic", "createdAt", "updatedAt"]
+    },
+    "PrivateNote": {
+      "title": "PrivateNote",
+      "description": "Private assistant note hidden from parents (Section 14).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assistantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 30 },
+        "title": { "type": "string", "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 5000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assistantId", "date", "title", "content", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Trusted admin registry documents."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile documents with strict owner/admin PII isolation."
+    },
+    "/assistants/{assistantId}": {
+      "schema": { "$ref": "#/entities/AssistantWorkspace" },
+      "description": "Assistant metadata (owner assistant and admin only)."
+    },
+    "/assistants/{assistantId}/annualPlan/{itemId}": {
+      "schema": { "$ref": "#/entities/AnnualPlanItem" },
+      "description": "Section 2: Assistant annual plan (hidden from parents)."
+    },
+    "/assistants/{assistantId}/selfEducation/{itemId}": {
+      "schema": { "$ref": "#/entities/SelfEducationItem" },
+      "description": "Section 3: Assistant self-education log (hidden from parents)."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Section 4: Student with SEN profile."
+    },
+    "/students/{studentId}/correctionalClasses/{itemId}": {
+      "schema": { "$ref": "#/entities/CorrectionalClass" },
+      "description": "Section 5: Correctional-developmental classes (parent read-only)."
+    },
+    "/students/{studentId}/supportTeam/{itemId}": {
+      "schema": { "$ref": "#/entities/SupportTeamMember" },
+      "description": "Section 6: Support team members (assistant & admin only)."
+    },
+    "/students/{studentId}/teamMeetings/{itemId}": {
+      "schema": { "$ref": "#/entities/TeamMeeting" },
+      "description": "Section 7: Support team meetings schedule (assistant & admin only)."
+    },
+    "/students/{studentId}/schedule/{dayId}": {
+      "schema": { "$ref": "#/entities/ScheduleDay" },
+      "description": "Section 8: Weekly schedule Mon-Fri lessons 1-6 (parent read-only)."
+    },
+    "/students/{studentId}/attendance/{dateId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Section 9: Daily attendance records (parent read-only)."
+    },
+    "/students/{studentId}/diary/{dateId}": {
+      "schema": { "$ref": "#/entities/DiaryDayRecord" },
+      "description": "Section 10: Daily observation diary lessons 1-6 (parent read-only)."
+    },
+    "/students/{studentId}/dynamics/{semesterId}": {
+      "schema": { "$ref": "#/entities/DynamicsSemester" },
+      "description": "Section 11: Semester development dynamics analysis (parent read-only)."
+    },
+    "/students/{studentId}/socialEmotional/{docId}": {
+      "schema": { "$ref": "#/entities/SocialEmotionalRecord" },
+      "description": "Section 12: Social-emotional skills matrix (parent read-only)."
+    },
+    "/students/{studentId}/parentWork/{itemId}": {
+      "schema": { "$ref": "#/entities/ParentWorkItem" },
+      "description": "Section 13: Parent collaboration log (parent read-only)."
+    },
+    "/students/{studentId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/PrivateNote" },
+      "description": "Section 14: Private assistant notes (strictly hidden from parents)."
+    }
+  }
+}

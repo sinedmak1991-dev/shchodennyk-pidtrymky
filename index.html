@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Щоденник підтримки</title>
+    <meta name="description" content="Щоденник підтримки — електронний простір асистента вчителя початкової школи для супроводу учнів з особливими освітніми потребами в Україні." />
+    <meta property="og:title" content="Щоденник підтримки" />
+    <meta property="og:description" content="Щоденник підтримки — електронний простір асистента вчителя початкової школи для супроводу учнів з особливими освітніми потребами в Україні." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geologica:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          var storedTheme = localStorage.getItem('inclusive_journal_theme');
+          var theme =
+            storedTheme === 'dark' || storedTheme === 'light'
+              ? storedTheme
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          var storedAccent = localStorage.getItem('support_diary_accent');
+          var validAccents = ['sage', 'indigo', 'ocean', 'amber', 'lavender'];
+          var accent = validAccents.indexOf(storedAccent) !== -1 ? storedAccent : 'indigo';
+          var storedFont = localStorage.getItem('app_font');
+          var validFonts = ['onest', 'manrope', 'geologica'];
+          var font = validFonts.indexOf(storedFont) !== -1 ? storedFont : 'onest';
+          var storedSidebarWidth = parseInt(localStorage.getItem('sidebar_width') || '', 10);
+          var sidebarWidth =
+            !isNaN(storedSidebarWidth) && storedSidebarWidth >= 240 && storedSidebarWidth <= 420
+              ? storedSidebarWidth
+              : 300;
+          var storedScale = parseInt(localStorage.getItem('app_scale') || '', 10);
+          var validScales = [90, 100, 110, 125];
+          var scale = validScales.indexOf(storedScale) !== -1 ? storedScale : 100;
+          root.dataset.theme = theme;
+          root.dataset.accent = accent;
+          root.dataset.font = font;
+          root.dataset.scale = String(scale);
+          root.style.fontSize = (16 * scale) / 100 + 'px';
+          root.style.setProperty('--sidebar-width', sidebarWidth + 'px');
+          if (theme === 'dark') root.classList.add('dark');
+          else root.classList.remove('dark');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-canvas text-slate-900 dark:text-slate-100 antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
