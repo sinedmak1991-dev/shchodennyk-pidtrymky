@@ -1579,7 +1579,7 @@ export default function App() {
     try {
       const targetAssistantData =
         dataset.assistants[studentToExport.profile.assistantId] || currentAssistantData;
-      const { exportDiaryPeriodToPdf } = await import('./utils/pdfExportUtils');
+      const { exportDiaryPeriodToPdf } = await import('./utils/pdfPeriodExport');
       const [fileName] = await Promise.all([
         exportDiaryPeriodToPdf({
           student: studentToExport,

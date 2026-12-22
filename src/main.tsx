@@ -11,8 +11,13 @@ createRoot(document.getElementById('root')!).render(
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      // Ignore registration failures in unsupported/restricted preview frames
-    });
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => {
+        void reg.update().catch(() => undefined);
+      })
+      .catch(() => {
+        // Ignore registration failures in unsupported/restricted preview frames
+      });
   });
 }

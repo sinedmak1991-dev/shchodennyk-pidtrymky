@@ -1,5 +1,5 @@
 /* Lightweight Service Worker for Щоденник підтримки (App Shell only) */
-const CACHE_NAME = 'shchodennyk-shell-v2';
+const CACHE_NAME = 'shchodennyk-shell-v3';
 
 const APP_SHELL_URLS = [
   './',
@@ -31,8 +31,16 @@ function shouldBypassRequest(url) {
   if (url.origin !== self.location.origin) {
     return true;
   }
-  // Never cache Firebase reserved paths or API endpoints
-  if (url.pathname.includes('/__/') || url.pathname.startsWith('/api/')) {
+  // Never cache Firebase reserved paths, API endpoints, or Vite dev source modules
+  if (
+    url.pathname.includes('/__/') ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.includes('/src/') ||
+    url.pathname.includes('/@vite/') ||
+    url.pathname.includes('/@fs/') ||
+    url.pathname.includes('/@react-refresh') ||
+    url.pathname.includes('/node_modules/')
+  ) {
     return true;
   }
   return false;
