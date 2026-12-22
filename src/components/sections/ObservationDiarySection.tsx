@@ -514,8 +514,8 @@ export const ObservationDiarySection: React.FC<Props> = ({
   ) => {
     const selected = draft.lessons[lessonNum][field];
     return (
-      <div className="space-y-2">
-        <div className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+      <div className="mt-5">
+        <div className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-2">
           {title}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -528,7 +528,7 @@ export const ObservationDiarySection: React.FC<Props> = ({
                 type="button"
                 disabled={readOnly}
                 onClick={() => toggleCheckbox(lessonNum, field, opt.id)}
-                className={`px-3.5 py-1.5 rounded-full border text-sm font-medium inline-flex items-center gap-1.5 transition-all ${
+                className={`px-3 py-1.5 rounded-full border text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-all ${
                   active ? ACTIVE_CHIP_TONE_CLASSES[tone] : inactiveChipClass
                 } ${readOnly ? 'cursor-default' : 'cursor-pointer active:scale-[0.98]'}`}
                 aria-pressed={active}
@@ -750,12 +750,12 @@ export const ObservationDiarySection: React.FC<Props> = ({
                     {String(num).padStart(2, '0')}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
+                    <div className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 truncate">
                       {lesson.subject
                         ? `${num}-й урок · ${lesson.subject}`
                         : `Урок №${num} · Предмет не вказано`}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                    <div className="text-sm text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                       {lesson.topic && <span className="truncate max-w-xs">{lesson.topic}</span>}
                       {lesson.topic && masteryTitle && <span aria-hidden="true">·</span>}
                       {masteryTitle && (
@@ -777,11 +777,11 @@ export const ObservationDiarySection: React.FC<Props> = ({
 
               {/* Accordion Body */}
               {isOpen && (
-                <div className="px-5 pb-5 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-5">
+                <div className="px-5 pb-6 pt-5 border-t border-slate-100 dark:border-slate-800">
                   {/* Subject & Topic */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <label className="block space-y-1.5">
-                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    <label className="block">
+                      <span className="block text-sm font-semibold text-slate-800 dark:text-slate-100 mb-2">
                         Навчальний предмет
                       </span>
                       <input
@@ -790,11 +790,11 @@ export const ObservationDiarySection: React.FC<Props> = ({
                         value={lesson.subject}
                         onChange={(e) => updateLesson(num, { subject: e.target.value })}
                         placeholder="Наприклад: Українська мова"
-                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-80"
+                        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-sm sm:text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-80"
                       />
                     </label>
-                    <label className="block space-y-1.5">
-                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    <label className="block">
+                      <span className="block text-sm font-semibold text-slate-800 dark:text-slate-100 mb-2">
                         Тема уроку
                       </span>
                       <input
@@ -803,7 +803,7 @@ export const ObservationDiarySection: React.FC<Props> = ({
                         value={lesson.topic}
                         onChange={(e) => updateLesson(num, { topic: e.target.value })}
                         placeholder="Коротка тема уроку"
-                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-80"
+                        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-sm sm:text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-80"
                       />
                     </label>
                   </div>
@@ -823,8 +823,8 @@ export const ObservationDiarySection: React.FC<Props> = ({
                   )}
 
                   {/* 4. Засвоєння матеріалу (один варіант, компактні семантичні теги) */}
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  <div className="mt-5">
+                    <div className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-2">
                       Засвоєння матеріалу (оберіть один варіант)
                     </div>
                     <div className="flex flex-wrap gap-2" role="radiogroup">
@@ -843,7 +843,7 @@ export const ObservationDiarySection: React.FC<Props> = ({
                                 mastery: (selected ? '' : opt.id) as MaterialMastery,
                               })
                             }
-                            className={`px-3.5 py-1.5 rounded-full border text-sm font-medium inline-flex items-center gap-1.5 transition-all ${
+                            className={`px-3 py-1.5 rounded-full border text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-all ${
                               selected ? ACTIVE_CHIP_TONE_CLASSES[tone] : inactiveChipClass
                             } ${readOnly ? 'cursor-default' : 'cursor-pointer active:scale-[0.98]'}`}
                           >
@@ -880,8 +880,8 @@ export const ObservationDiarySection: React.FC<Props> = ({
                   )}
 
                   {/* Коментар до уроку */}
-                  <label className="block space-y-1.5 pt-1">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  <label className="block mt-5">
+                    <span className="block text-sm font-semibold text-slate-800 dark:text-slate-100 mb-2">
                       Додатковий коментар до уроку
                     </span>
                     <textarea
@@ -890,12 +890,12 @@ export const ObservationDiarySection: React.FC<Props> = ({
                       value={lesson.comment}
                       onChange={(e) => updateLesson(num, { comment: e.target.value })}
                       placeholder="Стислі спостереження, використані підказки чи успіхи учня..."
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-80"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-sm sm:text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-80"
                     />
                   </label>
 
                   {!readOnly && isUnscheduled && (
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                    <div className="mt-5 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                       <span className="text-xs text-slate-400 dark:text-slate-500">
                         Позаплановий урок (відсутній у поточному розкладі)
                       </span>
@@ -932,8 +932,8 @@ export const ObservationDiarySection: React.FC<Props> = ({
 
       {/* Day Summary & Footer Save Action */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
-        <label className="block space-y-1.5">
-          <span className="block text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100">
+        <label className="block">
+          <span className="block text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
             Загальний підсумок дня
           </span>
           <textarea
@@ -947,7 +947,7 @@ export const ObservationDiarySection: React.FC<Props> = ({
               setSavedNotice(null);
             }}
             placeholder="Загальна оцінка працездатності, емоційного стану дитини та рекомендації на наступний день..."
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-80"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-sm sm:text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-80"
           />
         </label>
 
