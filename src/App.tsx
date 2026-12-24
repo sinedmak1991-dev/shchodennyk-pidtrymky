@@ -261,6 +261,10 @@ const NAV_GROUPS: {
   { id: 'assistant', label: 'Документація асистента' },
 ];
 
+function getDefaultSectionForRole(role: UserRole): SectionId {
+  return role === 'admin' ? 'adminOverview' : 'diary';
+}
+
 export default function App() {
   // Theme mode, accent, font & interface scale state
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadStoredThemeMode());
@@ -353,6 +357,7 @@ export default function App() {
           );
           if (authSessionRef.current !== sessionId) return;
           setCloudRole(profile.role);
+          setActiveSection(getDefaultSectionForRole(profile.role));
           setCloudDisplayName(profile.displayName);
           setCloudStudentIds(profile.studentIds);
           const loaded = await loadFirestoreDataset(
@@ -382,6 +387,7 @@ export default function App() {
         setCloudRole('assistant');
         setCloudStudentIds([]);
         setCloudDataset({ assistants: {}, students: {}, users: [] });
+        setActiveSection(null);
       }
     });
     return () => {
@@ -432,7 +438,8 @@ export default function App() {
   ]);
 
   const [selectedStudentId, setSelectedStudentId] = useState<string>('stu-1');
-  const [activeSection, setActiveSection] = useState<SectionId>('diary');
+  const [selectedSection, setActiveSection] = useState<SectionId | null>(null);
+  const activeSection: SectionId = selectedSection ?? getDefaultSectionForRole(activeRole);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() => {
     try {
@@ -527,10 +534,10 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!allowedSections.some((s) => s.id === activeSection)) {
-      setActiveSection(activeRole === 'admin' ? 'adminOverview' : 'diary');
+    if (selectedSection !== null && !allowedSections.some((s) => s.id === selectedSection)) {
+      setActiveSection(getDefaultSectionForRole(activeRole));
     }
-  }, [allowedSections, activeSection, activeRole]);
+  }, [allowedSections, selectedSection, activeRole]);
 
   const selectedStudent = selectedStudentId ? dataset.students[selectedStudentId] || null : null;
 
@@ -1515,7 +1522,7 @@ export default function App() {
     setCloudDataset({ assistants: {}, students: {}, users: [] });
     setPdfNotice(null);
     setSelectedStudentId('');
-    setActiveSection('diary');
+    setActiveSection(null);
     setMobileMenuOpen(false);
     setShowAddStudentModal(false);
     setStudentPendingDelete(null);
@@ -1643,7 +1650,10 @@ export default function App() {
         onEnterDemo={
           ALLOW_DEMO_MODE
             ? () => {
-                if (!firebaseUser) setMode('demo');
+                if (!firebaseUser) {
+                  setMode('demo');
+                  setActiveSection(getDefaultSectionForRole(demoRole));
+                }
               }
             : undefined
         }
@@ -1928,8 +1938,7 @@ export default function App() {
                   title={r.title}
                   onClick={() => {
                     setDemoRole(r.id);
-                    if (r.id === 'admin') setActiveSection('adminOverview');
-                    else setActiveSection('diary');
+                    setActiveSection(getDefaultSectionForRole(r.id));
                   }}
                   className={`min-h-[34px] px-1.5 py-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                     demoRole === r.id
